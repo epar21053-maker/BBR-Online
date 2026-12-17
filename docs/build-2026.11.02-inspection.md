@@ -61,13 +61,13 @@ The next pass traced the constructor call site rather than stopping at RTTI. At 
 
 The global at `0x8840e0` relocates to `0x84b9c0`; the installed vptr is therefore `0x84b9d0`, whose preceding vtable metadata points to RTTI at `0x84ba30`. That RTTI names `VuStubNearbyConnectionManager`. In other words, this specific initialization path does not instantiate an unknown real provider: when its feature flag is enabled, it explicitly constructs an object with the `VuStubNearbyConnectionManager` vtable. The stub's vtable methods inspected above are mostly trivial returns/no-ops.
 
-This is strong static evidence that the supplied build's registered nearby-manager path uses the stub implementation. The remaining uncertainty is whether another code path can replace this global pointer later, or whether the flag is enabled in the user's runtime configuration. Static inspection alone cannot establish the runtime value of the flag or prove all possible dynamic paths absent.
+This is strong static evidence that the supplied build's registered nearby-manager path uses the stub implementation. The remaining uncertainty is whether another code path can replace this global pointer later, or whether the flag is enabled in the user's runtime configuration. Static inspection alone cannot establish the runtime value of the flag or prove all possible dynamic paths absent. A scan of `.text` for references to the global slot `0x989788` found the constructor store, a clear in the stub teardown path at `0x52cb90`, and read/use sites at `0x2b05b4`, `0x3ee6d0`, and `0x3efb88`; no other direct store to that slot was identified in this pass. The latter call sites check the manager pointer before entering nearby-related code. This narrows the likely lifecycle to construction, use, and teardown of the stub object, although indirect writes and unscanned runtime-loaded code remain possible.
 
 The native binary also contains generic socket, TCP, proxy and HTTP/TLS-related strings and imports such as `socket` and `connect`. These can belong to embedded HTTP/networking libraries and are not evidence that the racing simulation uses those sockets for peer traffic.
 
 ## What this establishes — and what it does not
 
-The supplied build contains named native nearby-connection manager/callback artifacts and split-screen race classes. That is a credible lead for further reverse engineering, but it is not proof of a working nearby multiplayer mode, a particular transport provider, or a protocol that can be tunneled over the internet.
+The supplied build contains a nearby-manager interface and callback registry, but the traced initialization path installs a `VuStubNearbyConnectionManager` vtable whose inspected methods are largely no-ops. This is strong evidence that the path is stubbed in this build, not a ready-made local multiplayer transport that can simply be tunneled over the internet. It does not rule out an alternate path or runtime replacement, which still needs investigation.
 
 The current static pass has **not** identified:
 - the implementation or call sites of the nearby manager;
