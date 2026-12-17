@@ -11,13 +11,18 @@ on:
       - ".github/workflows/check.yml"
 
 jobs:
-  syntax:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node --check server/src/index.js
-      - run: npm install --package-lock-only
+      - run: npm install --no-audit --no-fund
+        working-directory: server
+      - run: node --check src/index.js
+        working-directory: server
+      - run: node --check test/integration.test.js
+        working-directory: server
+      - run: npm test
         working-directory: server
