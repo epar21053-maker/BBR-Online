@@ -102,3 +102,19 @@ The split-screen RTTI records are also now located:
 These are native type-metadata references, not proof that the split-screen race implementation can accept remote players. The binary also exposes config/UI entities such as `VuSplitScreenConfigEntity`, `VuSplitScreenSelectEntity`, `VuIsSplitScreenUnlockedEntity`, and `VuEnableAiInSplitscreenEntity`, plus split-screen HUD/resource names. That establishes a distinct local split-screen mode and its UI/configuration surface. It does not yet identify the player-slot data structure, controller input path, or a supported way to inject a remote car into a standard single-screen race.
 
 The base nearby-manager RTTI remains the abstract/interface type, and the only named derived class found by the string/RTTI scan remains `VuStubNearbyConnectionManager`. The base vtable metadata contains pure-virtual entries, while the stub vtable points its relevant slots at trivial methods. This strengthens the conclusion that the supplied native library has an interface plus a stub implementation, rather than a ready-made operational nearby provider. It still cannot rule out an unnamed implementation or a provider loaded from outside the inspected libraries.
+
+
+### Follow-up: ghost-car classes as a possible rendering path
+
+The native RTTI and vtable records identify three relevant classes:
+- `VuCarEntity` (type-name string at `0x13c9c8`; RTTI record around `0x81b338`);
+- `VuGhostCarEntity` (type-name string at `0x13cc6c`; RTTI record around `0x81b788`);
+- `VuGhostCarPlaybackEntity` (type-name string at `0x13fa9f`; RTTI record around `0x824340`).
+
+The vtable for `VuGhostCarEntity` includes nontrivial methods around `0x2d09d8` and `0x2d0e10`. The latter reads several named/configuration values and initializes fields in a large entity object; it is not, from this pass, a confirmed network-state setter. The playback entity has methods around `0x3212b4` and `0x3214e4`. The latter builds a string from a global configuration value and passes it, together with the entity pointer and a mode argument, to a resource/manager helper at `0x436a3c`. Nearby code manages a referenced object at offset `0xc0`. This is consistent with a resource-backed playback or ghost-data lifecycle, but the exact file format and per-frame pose update path are not yet established.
+
+This gives us a potentially useful alternative to injecting a fully simulated second vehicle: a remote player's sampled pose stream might be rendered through an existing ghost/replay entity if its update path can be isolated and driven safely. At present that is only a hypothesis. No method has yet been confirmed to accept arbitrary position/rotation samples, and no evidence shows that the ghost entity supports live network updates or collision participation.
+
+### Current implementation boundary
+
+The Node.js WebSocket service remains a standalone room/state relay. Its integration test exercises two clients exchanging synthetic state and race-event messages; it does not load or control BBR1. The native investigation has not yet identified a safe injection point for a remote car. Therefore the repository is still an experimental backend plus static-analysis notes, **not an installable multiplayer APK**. A first APK should not be assembled until the native bridge or a demonstrably functional ghost/replay injection path exists.
