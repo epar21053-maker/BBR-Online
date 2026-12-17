@@ -55,6 +55,14 @@ A closer disassembly of the helper at `0x4c0688` shows that it computes a 32-bit
 
 Relocation entries in `.rela.dyn` point to the mangled RTTI names for `VuNearbyConnectionManager::Listener` (relocation at `0x818cb8`) and `VuStubNearbyConnectionManager` (at `0x84ba38`). That confirms native type metadata for these classes is present. It still does not establish which implementation is instantiated on Android or whether the stub is the active implementation. A further RTTI relationship is now resolved: the `VuStubNearbyConnectionManager` type-info record at `0x84ba30` points to the base type-info record at `0x844098`, whose name is `VuNearbyConnectionManager` (name relocation at `0x8440a0`). Under the Itanium C++ ABI this identifies the stub as a derived class of the nearby manager. This proves the stub is part of the same native class hierarchy, but does not show whether it is the selected runtime implementation. The relocation at `0x84b9c8` points to the stub's RTTI record and is followed by a vtable function-pointer sequence. Several associated targets are visibly trivial in disassembly: `0x2b4b4c`, `0x2b4b50`, `0x2b4b54`, and `0x52cba8` through `0x52cbb8` are single-instruction returns; `0x52cba0` returns the constant `1`; `0x52cb90` clears a global pointer. The destructor-like routine at `0x52c9e8` tears down stored members and restores the base-class vptr. This is consistent with a deliberately inert/stub implementation, not evidence of an operational discovery/connection transport. The class hierarchy scan so far found this stub as the identified derived implementation, but it is not yet a complete proof that no dynamically selected or externally supplied implementation exists.
 
+### Constructor and selection path traced
+
+The next pass traced the constructor call site rather than stopping at RTTI. At `0x42c5f8`, an initialization routine checks a byte flag at offset `0x190` in its configuration/registration object. If the flag is set, it calls `0x63eb28`. That routine allocates `0x68` bytes, calls `0x52bd04` to initialize/register the six nearby callback names, then loads the vtable base through the global at `0x8840e0`, adds `0x10`, writes that address into the new object, and stores the object through the global pointer slot at `0x87c048` (which relocates to `0x989788`).
+
+The global at `0x8840e0` relocates to `0x84b9c0`; the installed vptr is therefore `0x84b9d0`, whose preceding vtable metadata points to RTTI at `0x84ba30`. That RTTI names `VuStubNearbyConnectionManager`. In other words, this specific initialization path does not instantiate an unknown real provider: when its feature flag is enabled, it explicitly constructs an object with the `VuStubNearbyConnectionManager` vtable. The stub's vtable methods inspected above are mostly trivial returns/no-ops.
+
+This is strong static evidence that the supplied build's registered nearby-manager path uses the stub implementation. The remaining uncertainty is whether another code path can replace this global pointer later, or whether the flag is enabled in the user's runtime configuration. Static inspection alone cannot establish the runtime value of the flag or prove all possible dynamic paths absent.
+
 The native binary also contains generic socket, TCP, proxy and HTTP/TLS-related strings and imports such as `socket` and `connect`. These can belong to embedded HTTP/networking libraries and are not evidence that the racing simulation uses those sockets for peer traffic.
 
 ## What this establishes — and what it does not
@@ -72,11 +80,11 @@ No obvious Java-side Nearby Connections client was found in the DEX scan. This d
 
 ## Next reverse-engineering steps
 
-1. Trace the references and construction sites for `VuNearbyConnectionManager` and `VuStubNearbyConnectionManager`; determine which concrete class is selected in the Android build.
-2. Follow the callback registry entries into the nearby manager's handlers and locate the matching send/discovery methods.
-3. Identify the transport provider and lifecycle (discovery, advertising, connection, payload/message send).
+1. Search for later writes/replacements of the global nearby-manager pointer at `0x989788`, and identify the meaning/source of the feature flag at config offset `0x190`.
+2. Trace the nearby callback registry and any methods invoked on the stub/base manager interface.
+3. Determine whether any non-stub provider exists in another library, DEX bridge, or dynamically loaded component.
 4. Trace split-screen race setup and determine whether player/controller slots can be driven by a remote state source.
-5. Choose between bridging the existing transport and adding a separate network layer only after those points are understood.
+5. Only then choose a patch strategy: replace the stub manager with an internet transport adapter, or integrate a separate state bridge into the race simulation.
 
 ## Handling
 
