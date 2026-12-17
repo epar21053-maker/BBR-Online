@@ -118,3 +118,17 @@ This gives us a potentially useful alternative to injecting a fully simulated se
 ### Current implementation boundary
 
 The Node.js WebSocket service remains a standalone room/state relay. Its integration test exercises two clients exchanging synthetic state and race-event messages; it does not load or control BBR1. The native investigation has not yet identified a safe injection point for a remote car. Therefore the repository is still an experimental backend plus static-analysis notes, **not an installable multiplayer APK**. A first APK should not be assembled until the native bridge or a demonstrably functional ghost/replay injection path exists.
+
+
+### Follow-up: ghost playback resource and timed update path
+
+A closer pass over the `VuGhostCarPlaybackEntity` vtable and nearby routines gives a more concrete picture of what this subsystem does:
+
+- Its primary vtable address point is around `0x8242d8`; relevant entries include `0x32181c`, `0x321860`, `0x3218a8`, `0x3212b4`, and `0x3217a4`. The latter two are nontrivial lifecycle/resource routines, not simple drawing stubs.
+- The routine at `0x3212b4` calls a configuration/resource lookup helper, allocates a `0xf00`-byte buffer, and stores a resource object at offset `0xc0` in the playback entity. Its companion routine at `0x321634` formats the resource key using the literal `GhostCar%d`. This is direct evidence that the playback entity loads a named ghost-car resource/data object.
+- A related routine at `0x3216d8` checks the object at offset `0xc0`, reads state/time-like fields at offsets `0xd0c`, `0xd10`, and `0xd18`, compares the two float values, and calls methods on the resource object when the conditions pass. This is consistent with a time-bounded playback/update lifecycle. It does not yet identify the recorded sample layout or prove that arbitrary live samples can be injected.
+- The `VuGhostCarEntity` configuration routine at `0x2d0e10` reads the named settings `NearFadeDist`, `FarFadeDist`, `EndFadeOutTime`, `GameType`, `Games`, `GhostCar`, `TrailPfx`, and `Name`. This is a configuration/resource setup path. It should not be mistaken for a network pose setter.
+
+The practical implication is narrower than “we can reuse the ghost car”: the game has a real resource-backed ghost playback subsystem with a named resource convention and time-dependent update logic. This may be a route to rendering another player's sampled run, but it likely expects a game-defined ghost resource/recording format. The format, pose fields, spawn/registration route, and possibility of supplying a live stream remain unknown. We still have no verified remote-car injection point.
+
+A separate RTTI name, `VuGhostRecorder`, is also present. Its type metadata and vtable show a concrete native class, but the inspected vtable entries include multiple interface/lifecycle methods and do not yet establish a usable recording API or sample schema. This class is now a target for the next pass: trace its constructor, data-writing methods, and relationship to the `GhostCar%d` resource consumed by playback.
