@@ -24,7 +24,7 @@ function broadcast(room, type, payload, except = null) {
   for (const p of room.players.values()) if (p.id !== except) send(p.ws, type, payload);
 }
 function cleanName(value) {
-  return typeof value === "string" ? value.trim().replace(/[<>\\u0000-\\u001f]/g, "").slice(0, 20) || "Player" : "Player";
+  return typeof value === "string" ? value.trim().replace(/[<>\u0000-\u001f]/g, "").slice(0, 20) || "Player" : "Player";
 }
 function leave(ws) {
   const s = clients.get(ws);
@@ -108,7 +108,7 @@ const server = createServer((req, res) => {
 });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16384, perMessageDeflate: false });
 server.on("upgrade", (req, socket, head) => {
-  if (req.url !== "/ws") { socket.write("HTTP/1.1 404 Not Found\\r\\n\\r\\n"); return socket.destroy(); }
+  if (req.url !== "/ws") { socket.write("HTTP/1.1 404 Not Found\r\n\r\n"); return socket.destroy(); }
   wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws, req));
 });
 wss.on("connection", ws => {
