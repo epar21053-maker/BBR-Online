@@ -70,10 +70,10 @@ The native binary also contains generic socket, TCP, proxy and HTTP/TLS-related 
 The supplied build contains a nearby-manager interface and callback registry, but the traced initialization path installs a `VuStubNearbyConnectionManager` vtable whose inspected methods are largely no-ops. This is strong evidence that the path is stubbed in this build, not a ready-made local multiplayer transport that can simply be tunneled over the internet. It does not rule out an alternate path or runtime replacement, which still needs investigation.
 
 The current static pass has **not** identified:
-- the implementation or call sites of the nearby manager;
-- whether discovery/advertising uses Bluetooth, Wi-Fi, Google Play services, or a vendor API;
-- the message framing/serialization format;
-- whether the nearby connection carries race state or only device/session discovery;
+- whether any non-stub Nearby provider exists or can replace the stub at runtime;
+- the runtime value/source of the feature flag at config offset `0x190`;
+- whether discovery/advertising uses Bluetooth, Wi-Fi, Google Play services, or a vendor API in any alternate implementation;
+- the message framing/serialization format and whether nearby callbacks carry race state or only session/discovery data;
 - whether a remote player can be inserted into a normal single-screen race.
 
 No obvious Java-side Nearby Connections client was found in the DEX scan. This does not rule out a native implementation or a dynamically loaded/obfuscated bridge.
