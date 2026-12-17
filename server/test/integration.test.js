@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import WebSocket from "ws";
+
+async function freePort() {
+  const probe = createServer();
+  await new Promise((resolve, reject) => probe.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const port = probe.address().port;
+  await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+function waitMessage(ws, predicate = () => true, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.off("message", onMessage);
+      reject(new Error("Timed out waiting for WebSocket message"));
+    }, timeoutMs);
+    function onMessage(raw) {
+      let message;
+      try { message = JSON.parse(raw.toString()); } catch { return; }
+      if (!predicate(message)) return;
+      clearTimeout(timer);
+      ws.off("message", onMessage);
+      resolve(message);
+    }
+    ws.on("message", onMessage);
+  });
+}
+
+async function connect(url) {
+  const ws = new WebSocket(url);
+  await new Promise((resolve, reject) => {
+    ws.once("open", resolve);
+    ws.once("error", reject);
+  });
+  return ws;
+}
+
+test("two clients can create a room and exchange validated race messages", async t => {
+  const port = await freePort();
+  const child = spawn(process.execPath, ["src/index.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore"
+  });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await new Promise(resolve => child.once("exit", resolve));
+    }
+  });
+
+  let healthy = false;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/health`);
+      if (response.ok) { healthy = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(healthy, true, "server should expose /health");
+
+  const a = await connect(`ws://127.0.0.1:${port}/ws`);
+  const b = await connect(`ws://127.0.0.1:${port}/ws`);
+  t.after(() => { a.close(); b.close(); });
+
+  const createdWait = waitMessage(a, m => m.type === "room_created");
+  a.send(JSON.stringify({ type: "create_room", name: "Driver A" }));
+  const created = await createdWait;
+  assert.match(created.roomCode, /^[A-HJ-NP-Z2-9]{6}$/);
+
+  const joinedWait = waitMessage(b, m => m.type === "room_joined");
+  const joinedAWait = waitMessage(a, m => m.type === "player_joined");
+  const statusWait = waitMessage(a, m => m.type === "room_status" && m.status === "ready");
+  b.send(JSON.stringify({ type: "join_room", roomCode: created.roomCode, name: "Driver B" }));
+  const joined = await joinedWait;
+  assert.equal(joined.players.length, 2);
+  await joinedAWait;
+  await statusWait;
+
+  const stateWait = waitMessage(b, m => m.type === "player_state");
+  a.send(JSON.stringify({ type: "player_state", state: { x: 1, y: 2, z: 3, rotation: 90, speed: 42 } }));
+  const state = await stateWait;
+  assert.equal(state.playerId, created.playerId);
+  assert.deepEqual(state.state, { x: 1, y: 2, z: 3, rotation: 90, speed: 42 });
+
+  const eventWait = waitMessage(b, m => m.type === "race_event");
+  a.send(JSON.stringify({ type: "race_event", event: { kind: "checkpoint", value: "cp-1" } }));
+  const event = await eventWait;
+  assert.deepEqual(event.event, { kind: "checkpoint", value: "cp-1" });
+
+  const invalidWait = waitMessage(a, m => m.type === "error" && m.code === "INVALID_STATE");
+  a.send(JSON.stringify({ type: "player_state", state: { x: "bad", y: 0, z: 0, rotation: 0, speed: 0 } }));
+  await invalidWait;
+});
