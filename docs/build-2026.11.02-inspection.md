@@ -19,9 +19,7 @@ The XAPK container also includes `info.json`, `manifest.json` and `icon.png`.
 
 ## Native code layout
 
-The base APK contains five DEX files and `assets/Assets.apf`; the native libraries are in the ABI split.
-
-Relevant native libraries include:
+The base APK contains five DEX files and `assets/Assets.apf`; native libraries are in the ABI split. Relevant libraries include:
 
 - `libmain.so` (~9.17 MB)
 - `libSDL3.so` (~1.75 MB)
@@ -30,45 +28,49 @@ Relevant native libraries include:
 - `libbuffer_pgl.so`
 - `libgpdeku.so` (in the game-specific split)
 
-ELF inspection identifies `libmain.so` as AArch64 ELF64. Its dynamic dependencies include SDL3, FMOD, Android system libraries and the C++ runtime.
+ELF inspection identifies `libmain.so` as AArch64 ELF64. Its dynamic dependencies include SDL3, FMOD, Android system libraries and the C++ runtime. The binary is best described as native C++ code using SDL3; the available evidence does not establish the complete engine architecture.
 
-This supports describing the build as a native C++ game using SDL3, rather than a typical Unity APK. It does not by itself identify the full game engine architecture.
+## Findings from the second static pass
 
-## Strong multiplayer-related evidence
-
-Printable strings in `libmain.so` include:
+A scan of all extracted ARM64 shared libraries found the nearby/split-screen strings concentrated in `libmain.so`, including:
 
 - `VuNearbyConnectionManager`
-- `VuNearbyConnectionManager::Listener` (mangled type string)
+- `VuNearbyConnectionManager::Listener` (RTTI/type-name evidence)
+- `VuStubNearbyConnectionManager`
 - `OnNearbyConnectionConnectionResponse`
 - `OnNearbyConnectionEndpointLost`
 - `OnNearbyConnectionMessageReceived`
 - `OnNearbyConnectionDisconnected`
 - `OnNearbyConnectionEndpointFound`
 - `OnNearbyConnectionConnected`
-- `VuSplitScreenGameMode`
-- `VuSplitScreenRaceGame`
-- `OnStartSplitScreenGame`
-- `VuSplitScreenSelectEntity`
-- `VuSplitScreenConfigEntity`
+- `EndpointDiscovered`
+- `VuSplitScreenGameMode`, `VuSplitScreenRaceGame`
+- `OnStartSplitScreenGame`, `VuSplitScreenSelectEntity`, `VuSplitScreenConfigEntity`
 
-The native library also imports POSIX `socket` and `connect` functions. Those imports alone are not proof of game-to-game networking; they may serve other network features.
+The scan did not find these nearby-manager strings in the other extracted game/runtime shared libraries. A raw scan of the game's DEX files did not reveal the usual Google Nearby Connections Java class names (for example, `ConnectionsClient` or `AdvertisingOptions`). The one-off text hit for `Payload` is too generic to identify a transport.
+
+The native binary also contains generic socket, TCP, proxy and HTTP/TLS-related strings and imports such as `socket` and `connect`. These can belong to embedded HTTP/networking libraries and are not evidence that the racing simulation uses those sockets for peer traffic.
 
 ## What this establishes — and what it does not
 
-The supplied binary contains native game code with named callbacks and a manager for nearby connections, plus explicit split-screen race classes. This is a meaningful lead: the next reverse-engineering task should identify how `VuNearbyConnectionManager` is implemented and what transport/API backs it.
+The supplied build contains named native nearby-connection manager/callback artifacts and split-screen race classes. That is a credible lead for further reverse engineering, but it is not proof of a working nearby multiplayer mode, a particular transport provider, or a protocol that can be tunneled over the internet.
 
-It does **not** prove that the build has internet multiplayer, that nearby connections are compatible with an internet relay, or that a second remote car can be rendered in a normal single-screen race. Split-screen classes may be local-only.
+The current static pass has **not** identified:
+- the implementation or call sites of the nearby manager;
+- whether discovery/advertising uses Bluetooth, Wi-Fi, Google Play services, or a vendor API;
+- the message framing/serialization format;
+- whether the nearby connection carries race state or only device/session discovery;
+- whether a remote player can be inserted into a normal single-screen race.
 
-A quick scan of the Android DEX files did not find an obvious Google Nearby Connections Java client implementation. The nearby manager may therefore be implemented in native code or supplied through another native bridge; this remains unresolved.
+No obvious Java-side Nearby Connections client was found in the DEX scan. This does not rule out a native implementation or a dynamically loaded/obfuscated bridge.
 
-## Next investigation steps
+## Next reverse-engineering steps
 
-1. Recover native symbol/string cross-references around `VuNearbyConnectionManager` and its callback functions.
-2. Identify the nearby transport provider and lifecycle (discovery, advertising, connection, payload/message send).
-3. Find the serialization format and message types used by the manager.
-4. Trace the split-screen race setup to determine whether player/controller slots can be driven by a remote state source.
-5. Only then choose between bridging the existing transport and adding a separate network layer.
+1. Map the RTTI/type-info references and callback string references in `libmain.so` to native code.
+2. Inspect imports, relocations and relevant code paths for the nearby manager, rather than relying on string presence.
+3. Identify the transport provider and lifecycle (discovery, advertising, connection, payload/message send).
+4. Trace split-screen race setup and determine whether player/controller slots can be driven by a remote state source.
+5. Choose between bridging the existing transport and adding a separate network layer only after those points are understood.
 
 ## Handling
 
