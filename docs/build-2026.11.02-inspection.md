@@ -132,3 +132,22 @@ A closer pass over the `VuGhostCarPlaybackEntity` vtable and nearby routines giv
 The practical implication is narrower than “we can reuse the ghost car”: the game has a real resource-backed ghost playback subsystem with a named resource convention and time-dependent update logic. This may be a route to rendering another player's sampled run, but it likely expects a game-defined ghost resource/recording format. The format, pose fields, spawn/registration route, and possibility of supplying a live stream remain unknown. We still have no verified remote-car injection point.
 
 A separate RTTI name, `VuGhostRecorder`, is also present. Its type metadata and vtable show a concrete native class, but the inspected vtable entries include multiple interface/lifecycle methods and do not yet establish a usable recording API or sample schema. This class is now a target for the next pass: trace its constructor, data-writing methods, and relationship to the `GhostCar%d` resource consumed by playback.
+
+
+### External tooling lead: extracting the game's APF assets
+
+A public community project, BBR APF Studio, documents support for extracting/repacking BBR1 Android APF archives and editing the JSON/database and level-template content. Its README says the workflow can import `Assets.apf` and optional `Expansion.apf` / `HF.apf`, and export edited archives. It also explicitly says compiled 3D models, animations and collision meshes are not decoded by the tool. Source: https://github.com/boyoftime/bbr-apf-studio (README, checked during this investigation).
+
+This is a useful next step because the current native pass identified ghost playback resource naming (`GhostCar%d`) and configuration keys, but did not yet identify the matching packaged ghost data/configuration. Extracting the supplied XAPK's `Assets.apf` with a compatible APF tool may reveal resource/database references, naming conventions, and whether ghost/replay assets are packaged or generated. It will not, by itself, reveal the native binary sample layout or create a live network injection path.
+
+Important limitations:
+- The community tool is a third-party Windows application, not part of this project and not yet tested against the exact supplied XAPK build.
+- Its README describes APF/database/texture/level editing, not native `libmain.so` patching or online multiplayer.
+- No game files or proprietary assets are copied into this repository.
+- This is a research lead only; it is not evidence that the ghost recording format has been decoded.
+
+Next validation sequence when local binary/data analysis is available again:
+1. Extract `Assets.apf` from the exact supplied XAPK using a compatible APF extractor.
+2. Search extracted databases and resource references for `GhostCar`, `VuGhostRecorder`, `GhostCarPlayback`, and related config keys.
+3. Identify the recorder's allocation, write/append, finalization and resource-registration methods in `libmain.so`; map those calls against the extracted resource definitions.
+4. Only after the sample schema and playback update entry point are known, prototype an offline local test that replays a captured ghost from controlled data. Do not connect the WebSocket relay to the game until this works reliably.
