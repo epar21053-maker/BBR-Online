@@ -1,0 +1,23 @@
+name: Check server
+
+on:
+  push:
+    paths:
+      - "server/**"
+      - ".github/workflows/check.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check server/src/index.js
+      - run: npm install --package-lock-only
+        working-directory: server
