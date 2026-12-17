@@ -89,3 +89,16 @@ No obvious Java-side Nearby Connections client was found in the DEX scan. This d
 ## Handling
 
 The original XAPK was inspected locally and was not committed to this repository. Do not upload the game package, extracted assets or proprietary binaries here.
+
+
+### Follow-up: flag provenance and split-screen RTTI
+
+The initialization object's flag at offset `0x190` is copied from the source configuration object at offset `0x110` by the copy routine around `0x42b114`. The branch at `0x42c5ec` tests that byte for the value `1` before calling the stub constructor at `0x63eb28`. The code around `0x63eab0` also shows the constructed stub's one-byte state is derived from a global configuration pair: it checks a global integer against `3`, ANDs that comparison with a global byte, and stores the result in the object. This explains how the stub object's small state field is initialized, but the semantic name and runtime value of the configuration fields are still unknown. It would be premature to call this flag an “online multiplayer enabled” setting.
+
+The split-screen RTTI records are also now located:
+- `VuSplitScreenRaceGame`: type-info record around `0x831ab0`, type-name string at `0x143a54`.
+- `VuSplitScreenGameMode`: type-info record around `0x834438`, type-name string at `0x144d20`.
+
+These are native type-metadata references, not proof that the split-screen race implementation can accept remote players. The binary also exposes config/UI entities such as `VuSplitScreenConfigEntity`, `VuSplitScreenSelectEntity`, `VuIsSplitScreenUnlockedEntity`, and `VuEnableAiInSplitscreenEntity`, plus split-screen HUD/resource names. That establishes a distinct local split-screen mode and its UI/configuration surface. It does not yet identify the player-slot data structure, controller input path, or a supported way to inject a remote car into a standard single-screen race.
+
+The base nearby-manager RTTI remains the abstract/interface type, and the only named derived class found by the string/RTTI scan remains `VuStubNearbyConnectionManager`. The base vtable metadata contains pure-virtual entries, while the stub vtable points its relevant slots at trivial methods. This strengthens the conclusion that the supplied native library has an interface plus a stub implementation, rather than a ready-made operational nearby provider. It still cannot rule out an unnamed implementation or a provider loaded from outside the inspected libraries.
