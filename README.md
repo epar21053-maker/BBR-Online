@@ -11,7 +11,8 @@ Allow two Android players, each running their own copy of BBR1, to join the same
 ## Layout
 
 - `server/` — WebSocket room server and protocol.
-- `docs/` — compatibility investigation and integration plan.
+- `docs/` — compatibility investigation, APF extraction path and integration plan.
+  - [APF extraction research](docs/apf-extraction-path.md)
 - `android/` — reserved for a future Android bridge or companion app.
 
 ## Milestones
