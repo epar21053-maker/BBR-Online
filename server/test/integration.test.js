@@ -96,3 +96,40 @@ test("two clients can create a room and exchange validated race messages", async
   a.send(JSON.stringify({ type: "player_state", state: { x: "bad", y: 0, z: 0, rotation: 0, speed: 0 } }));
   await invalidWait;
 });
+
+
+test("per-client token bucket rejects message bursts", async t => {
+  const port = await freePort();
+  const child = spawn(process.execPath, ["src/index.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port), MESSAGE_RATE: "1", MESSAGE_BURST: "1" },
+    stdio: "ignore"
+  });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await new Promise(resolve => child.once("exit", resolve));
+    }
+  });
+
+  let healthy = false;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/health`);
+      if (response.ok) { healthy = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(healthy, true, "server should start");
+
+  const ws = await connect(`ws://127.0.0.1:${port}/ws`);
+  t.after(() => ws.close());
+
+  const firstWait = waitMessage(ws, m => m.type === "error" && m.code === "NOT_IN_ROOM");
+  ws.send(JSON.stringify({ type: "player_state", state: { x: 0, y: 0, z: 0, rotation: 0, speed: 0 } }));
+  await firstWait;
+
+  const limitedWait = waitMessage(ws, m => m.type === "error" && m.code === "RATE_LIMITED");
+  ws.send(JSON.stringify({ type: "player_state", state: { x: 0, y: 0, z: 0, rotation: 0, speed: 0 } }));
+  await limitedWait;
+});
