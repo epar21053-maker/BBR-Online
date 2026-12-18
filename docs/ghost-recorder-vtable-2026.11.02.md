@@ -54,3 +54,12 @@ The current disassembly does not yet prove that this writer is called by VuGhost
 5. Only after these steps, assess whether a live relay can feed an existing playback object or whether a separate remote vehicle entity is needed.
 
 No multiplayer APK has been produced. The Node.js room relay remains a separate prototype and is not integrated into the game.
+
+
+## Follow-up: writer method is installed in a separate vtable
+
+The relocation table contains a function-pointer entry for 0x3b2114 at relocation slot 0x87fda0. This is a vtable/data relocation, not a direct BL call found in the disassembly. The surrounding table contains neighboring methods from the same broad 0x3b1xxx–0x3b7xxx code family. This narrows the next step: identify the RTTI/header for the table containing 0x87fda0 and then locate the object's construction/registration path. It still does not identify that table as VuGhostRecorder.
+
+The writer routine itself has a clear ownership sequence: it reads an object pointer from [this + 0x168], asks a helper to obtain a string-like value from that object, creates a filename string using the literal recording.bin, then passes the data pointer and byte count from offsets +0x8 and +0x10 to the storage helper. After the write attempt, it frees the owned data buffer and object and clears [this + 0x168]. This is consistent with a one-shot flush/save-and-release operation, rather than a per-frame live update method.
+
+Important correction in interpretation: the writer's vtable relocation is separate from the VuGhostRecorder vtable at 0x835088. No direct reference currently ties the recording.bin writer to VuGhostRecorder. The two mechanisms must remain separate until a constructor, caller, or shared data object proves the connection.
