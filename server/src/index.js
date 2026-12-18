@@ -4,6 +4,10 @@ import { WebSocketServer, WebSocket } from "ws";
 
 const PORT = Number(process.env.PORT || 8080);
 const MAX_ROOM_SIZE = 2;
+const MAX_CONNECTIONS = Number(process.env.MAX_CONNECTIONS || 1000);
+const MAX_ROOMS = Number(process.env.MAX_ROOMS || 500);
+const MESSAGE_RATE = Number(process.env.MESSAGE_RATE || 60);
+const MESSAGE_BURST = Number(process.env.MESSAGE_BURST || 120);
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const rooms = new Map();
 const clients = new Map();
@@ -56,6 +60,7 @@ function handle(ws, msg) {
   const s = clients.get(ws);
   if (msg.type === "create_room") {
     if (s) return fail(ws, "ALREADY_IN_ROOM", "Leave the current room first");
+    if (rooms.size >= MAX_ROOMS) return fail(ws, "SERVER_BUSY", "Room capacity reached; try again later");
     const id = randomUUID(), code = roomCode();
     const room = { code, status: "waiting", players: new Map() };
     room.players.set(id, { id, ws, name: cleanName(msg.name) });
@@ -112,9 +117,18 @@ server.on("upgrade", (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws, req));
 });
 wss.on("connection", ws => {
+  if (wss.clients.size > MAX_CONNECTIONS) { ws.close(1013, "Server capacity reached"); return; }
   ws.isAlive = true;
+  ws.rateTokens = MESSAGE_BURST;
+  ws.rateUpdatedAt = Date.now();
   ws.on("pong", () => { ws.isAlive = true; });
   ws.on("message", data => {
+    const now = Date.now();
+    const elapsed = Math.max(0, now - ws.rateUpdatedAt) / 1000;
+    ws.rateTokens = Math.min(MESSAGE_BURST, ws.rateTokens + elapsed * MESSAGE_RATE);
+    ws.rateUpdatedAt = now;
+    if (ws.rateTokens < 1) { fail(ws, "RATE_LIMITED", "Too many messages; slow down"); return; }
+    ws.rateTokens -= 1;
     try {
       if (data.length > 16384) throw new Error("Message too large");
       const msg = JSON.parse(data.toString());
