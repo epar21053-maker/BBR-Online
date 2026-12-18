@@ -12,10 +12,10 @@ These details still need confirmation from the actual package metadata. The XAPK
 
 ## Investigation checklist
 
-1. Enumerate APK/split contents and verify package, version, signatures and ABI.
+1. Enumerate APK/split contents and verify package, version, signatures and ABI. (Package/version/ABI confirmed; signing certificate comparison remains pending.)
 2. Identify engine/runtime and native libraries.
 3. Verify whether the nearby-connection and split-screen symbols mentioned in preliminary discussion exist in this exact build.
-4. Locate race lifecycle and vehicle-state representation.
+4. Locate race lifecycle and vehicle-state representation. (FollowLeader recording assets and a native resource loader have now been found; the recording payload schema is still unknown.)
 5. Determine whether existing nearby transport can be bridged to an internet relay.
 6. Establish reversible testing that leaves the original installation intact.
 
@@ -25,3 +25,8 @@ These details still need confirmation from the actual package metadata. The XAPK
 - Do not infer online multiplayer support merely from nearby-connection or split-screen symbols.
 - Start with static inspection; do not execute untrusted APKs on a development machine.
 - Do not redistribute modified game packages or assets without permission.
+
+
+## New evidence
+
+See [recording-assets-2026.11.02.md](recording-assets-2026.11.02.md) for the validated APF v5 parse, all 3,378 entry checksum results, the 14 recording resources, and the native FollowLeader resource-loader cross-reference. This evidence does not establish a live multiplayer injection path.
