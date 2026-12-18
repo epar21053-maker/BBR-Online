@@ -28,7 +28,7 @@ All 3,378 entries were decoded successfully. Every decoded size and FNV-1a-32 ch
 
 ## Recording assets found
 
-The archive contains 13 assets under `VuGenericAsset/Recordings/`:
+The archive contains 14 assets under `VuGenericAsset/Recordings/`:
 
 - `Background_DrivebyA`
 - `Background_DrivebyB`
@@ -45,7 +45,7 @@ The archive contains 13 assets under `VuGenericAsset/Recordings/`:
 - `SeriesH_Event12`
 - `Test`
 
-Correction: there are **14** assets in this list (seven Background_Driveby entries, six Series entries, and Test).
+There are seven Background_Driveby entries, six Series entries, and one Test entry.
 
 These are binary assets, not merely strings in the executable. Their initial bytes contain a length field, vehicle identifier, a small integer and customization strings, followed by opaque binary payload. The payload has not yet been decoded into a verified sequence of vehicle transforms or timestamps.
 
