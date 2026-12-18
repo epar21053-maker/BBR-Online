@@ -47,7 +47,7 @@ The archive contains 14 assets under `VuGenericAsset/Recordings/`:
 
 There are seven Background_Driveby entries, six Series entries, and one Test entry.
 
-These are binary assets, not merely strings in the executable. Their initial bytes contain a length field, vehicle identifier, a small integer and customization strings, followed by opaque binary payload. The payload has not yet been decoded into a verified sequence of vehicle transforms or timestamps.
+These are binary assets, not merely strings in the executable. Their initial bytes contain a length field, vehicle identifier, a small integer and customization strings, followed by opaque binary payload. The payload has not yet been decoded into a verified sequence of vehicle transforms or timestamps. In several assets, the first aligned six 32-bit values after the metadata are numerically plausible as a position plus orientation-like tuple. Examples include `Background_DrivebyA` (-16.147, -191.634, 4.314, -0.066, 0.044, -0.140) and `SeriesB_Event06` (-387.060, -73.477, -49.123, -0.003, -0.010, -0.016). Similarity to transform data is a hypothesis only: the sample stride, field meaning, and subsequent encoding have not been established, and other recordings do not begin with a clean aligned float tuple.
 
 ## Native-code connection
 
