@@ -10,7 +10,7 @@ This directory contains a host-testable C++ core for feeding validated remote co
 - Resolution of the two verified internal input methods only when the supplied ELF build ID matches the inspected build.
 - Application of the five float actions and two one-update button latches through the existing `VuInputManagerImpl` methods.
 - A generic pre-update detour wrapper that preserves the original manager-update call and its `deltaTime`.
-- An optional Dobby backend adapter, fetched from a fixed upstream commit when `BBR_WITH_DOBBY=ON`.
+- An optional Dobby backend adapter, fetched from a fixed upstream commit (0932d69) when `BBR_WITH_DOBBY=ON`.
 
 ## Target build and offsets
 
