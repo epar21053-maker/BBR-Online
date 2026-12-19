@@ -46,3 +46,8 @@ This is not yet a working multiplayer hook. Remaining unknowns:
 - Build a minimal native test harness only after the object lifetime and thread requirements are understood.
 
 The relay server is not connected to this code yet, and no multiplayer APK has been produced.
+
+
+## Matrix-layout confirmation through helper 0x2cbb84
+
+The shared helper at 0x2cbb84 loads sixteen single-precision values from each of two 0x40-byte inputs, performs SIMD multiply/add operations in four groups, and writes four 16-byte vectors (0x40 bytes total) to its output. This is a 4x4 float-matrix multiplication routine, not an arbitrary 16-float packet. Both 0x2ca6bc and 0x2ca8dc call it while moving data to/from the car object's transform component. That makes the 0x40-byte argument a matrix-like transform with high confidence. Matrix storage order, handedness, units, and world-vs-local convention still need verification.
