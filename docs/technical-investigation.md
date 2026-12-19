@@ -35,3 +35,5 @@ See [recording-assets-2026.11.02.md](recording-assets-2026.11.02.md) for the val
 See [ghost-playback-update-2026.11.02.md](ghost-playback-update-2026.11.02.md) for the GhostCar resource setup and timer/callback update path. The inspected update routine does not expose a verified vehicle-transform write or live injection point.
 
 See [car-entity-transform-methods-2026.11.02.md](car-entity-transform-methods-2026.11.02.md) for a promising pair of adjacent VuCarEntity virtual methods that appear to get and set a 0x40-byte transform-like structure. This is currently the strongest lead for moving a remote vehicle, but object creation, safe update timing, and the exact structure layout remain unknown.
+
+See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md) for the confirmed VuRaceGame car-pointer array, the AiCar/SpawnedCar lookup passes, ownership/teardown behavior, and the still-unresolved scene creation/insertion path. The race-game array contains retained live car entities, but the object creation and scene/physics registration steps happen earlier and remain under investigation.
