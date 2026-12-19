@@ -50,6 +50,10 @@ using AddFloatActionFn = void (*)(void* manager, std::int32_t controller_index,
 using SetButtonActionFn = void (*)(void* manager, std::int32_t controller_index,
                                    const char* action_name);
 
+// Compatible with hook APIs that return the trampoline/original function.
+using HookBackendFn = int (*)(void* target, void* replacement, void** original);
+using InputUpdateFn = void (*)(void* manager, float delta_time);
+
 struct NativeInputApi {
   AddFloatActionFn add_float_action = nullptr;
   SetButtonActionFn set_button_action = nullptr;
@@ -61,6 +65,7 @@ struct NativeInputApi {
 inline constexpr char kTargetBuildId[] = "227943f23e818c588b4f626bc2eeb84e";
 inline constexpr std::uintptr_t kAddFloatActionOffset = 0x516AEC;
 inline constexpr std::uintptr_t kSetButtonActionOffset = 0x516A60;
+inline constexpr std::uintptr_t kInputManagerUpdateOffset = 0x515C40;
 inline constexpr std::uint64_t kInputFreshnessTimeoutNs = 200'000'000ULL;
 
 // Resolves only the two verified internal methods for the exact target build.
@@ -94,5 +99,12 @@ void bbr_before_input_manager_update(void* manager,
 bool bbr_configure_native_input(std::uintptr_t module_base,
                                 const char* build_id,
                                 std::int32_t remote_controller_index) noexcept;
+
+// Installs a pre-update detour at libmain.so + 0x515C40 using a compatible
+// backend (for example DobbyHook). Intended to run during game startup.
+bool bbr_install_input_update_hook(std::uintptr_t module_base,
+                                   const char* build_id,
+                                   std::int32_t remote_controller_index,
+                                   bbr::HookBackendFn install_hook) noexcept;
 
 }
