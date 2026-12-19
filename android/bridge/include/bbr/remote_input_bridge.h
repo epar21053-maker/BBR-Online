@@ -104,10 +104,16 @@ extern "C" {
 bool bbr_publish_remote_input(const bbr::RemoteInputSnapshot* snapshot,
                               std::uint64_t received_at_ns) noexcept;
 
+// JNI entry point intended for a patched MainActivity declaration:
+// nativePublishRemoteInput(FFFFFZZ)Z.
+
+
 // Call this from a verified hook at the entry of libmain.so + 0x515C40,
 // before invoking the original function. Do not call from the network thread.
 void bbr_before_input_manager_update(void* manager,
                                      std::uint64_t now_ns) noexcept;
+
+bool bbr_is_input_hook_installed() noexcept;
 
 // Configure once after libmain.so has loaded and its build ID has been checked.
 bool bbr_configure_native_input(std::uintptr_t module_base,
