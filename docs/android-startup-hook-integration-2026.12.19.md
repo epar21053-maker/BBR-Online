@@ -12,23 +12,30 @@ Static DEX inspection confirms that `MainActivity.onCreate` invokes the supercla
 
 The SDL superclass owns the native-library loading path. Its `onCreate`/library initialization loads SDL and the main native game library before returning to the subclass. The bridge should therefore be loaded by the subclass immediately after the `invoke-super` returns.
 
-## Proposed insertion point
+## Smallest DEX hook point
 
-Insert this call into the `MainActivity.onCreate` DEX code immediately after the superclass `onCreate` call:
+The existing `MainActivity.onCreate` already contains this pair:
 
 ```java
-System.loadLibrary("bbr_remote_input");
+System.loadLibrary("fmod");
+System.loadLibrary("fmodstudio");
 ```
 
-This order is intentional:
+It executes after the superclass `SDLActivity.onCreate`, which loads SDL and `libmain.so`. The least invasive DEX change is to change only the string loaded by the first call from `fmod` to `bbr_remote_input`. The invoke instruction itself can remain unchanged; this avoids growing the method body or moving its exception/debug ranges.
 
-1. `SDLActivity.onCreate` loads SDL and `libmain.so`.
-2. Control returns to `MainActivity.onCreate`.
-3. `System.loadLibrary("bbr_remote_input")` loads the bridge.
-4. Android calls the bridge's `JNI_OnLoad`.
-5. `JNI_OnLoad` discovers the already-loaded `libmain.so`, parses its GNU Build ID, and installs the Dobby detour only if the Build ID equals `227943f23e818c588b4f626bc2eeb84e`.
+Because `libmain.so` already has `DT_NEEDED: libfmod.so`, FMOD is mapped before this Java call. Its `libfmod.so` exports `JNI_OnLoad`. The bridge now obtains the already-loaded FMOD handle using `dlopen("libfmod.so", RTLD_NOW | RTLD_NOLOAD)`, resolves its `JNI_OnLoad`, and forwards the same `JavaVM*` before attempting the BBR input hook. The later `fmodstudio` load call remains unchanged.
 
-This is a static startup-order analysis. It has not yet been verified by launching a patched application on a device.
+This is a carefully bounded compatibility strategy, not yet device-validated. The FMOD forwarder compiles and passes CI, but calling a vendor library's `JNI_OnLoad` manually must still be tested in the actual game process before relying on it.
+
+The intended runtime order is:
+
+1. `SDLActivity.onCreate` loads SDL and `libmain.so` (which also loads `libfmod.so` as a dependency).
+2. The original first `System.loadLibrary` call loads `libbbr_remote_input.so`.
+3. Bridge `JNI_OnLoad` forwards to FMOD's exported `JNI_OnLoad`.
+4. The bridge verifies the loaded game's GNU Build ID and attempts the Dobby detour at `libmain.so + 0x515C40`.
+5. The original `System.loadLibrary("fmodstudio")` call executes as before.
+
+The exact DEX edit has been validated structurally with a local parser, but no rebuilt APK has been installed or launched on a device.
 
 ## Native method declarations required on MainActivity
 
@@ -68,10 +75,11 @@ The manifest/resource/application-ID changes, DEX patch, split rebuild, signing 
 
 The native shared library was built with Android NDK r27d for `arm64-v8a` / Android API 24. It was checked with `readelf` and its exported JNI symbols were verified.
 
-- CI run: [50465793629](https://github.com/epar21053-maker/BBR-Online/actions/runs/50465793629)
+- CI run: [50466429055](https://github.com/epar21053-maker/BBR-Online/actions/runs/50466429055)
 - Artifact: `bbr-remote-input-arm64`
-- ELF Build ID: `fb62cc67b269ec36050e04d095b54ded6adcc209`
-- SHA-256: `3b480c9402869eadfa041d2ee3866ac998c3b128ac440b4d6c8d37f4b120f856`
+- ELF Build ID: `19339384c04834b35f2f6df3132fa6dd0d884922`
+- SHA-256: `efefb889271bcbc307b49e29185bcf85a2e6d3de5f59c08412c2a42d07961bb3`
+- Includes JNI forwarding to FMOD's exported `JNI_OnLoad`, plus Java-native exports for publishing an input snapshot and checking hook status.
 - Target BBR1 `libmain.so` Build ID: `227943f23e818c588b4f626bc2eeb84e`
 
 The bridge's required shared libraries are Android system libraries (`libdl`, `liblog`, `libm`, `libc`); the artifact does not require bundling `libc++_shared.so`.
