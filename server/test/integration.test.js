@@ -133,3 +133,56 @@ test("per-client token bucket rejects message bursts", async t => {
   ws.send(JSON.stringify({ type: "player_state", state: { x: 0, y: 0, z: 0, rotation: 0, speed: 0 } }));
   await limitedWait;
 });
+
+
+test("room enforces two-player capacity and reopens its slot after disconnect", async t => {
+  const port = await freePort();
+  const child = spawn(process.execPath, ["src/index.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore"
+  });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await new Promise(resolve => child.once("exit", resolve));
+    }
+  });
+
+  let healthy = false;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/health`);
+      if (response.ok) { healthy = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(healthy, true, "server should start");
+
+  const host = await connect(`ws://127.0.0.1:${port}/ws`);
+  const guest = await connect(`ws://127.0.0.1:${port}/ws`);
+  const waiting = await connect(`ws://127.0.0.1:${port}/ws`);
+  t.after(() => { host.close(); guest.close(); waiting.close(); });
+
+  const createdWait = waitMessage(host, m => m.type === "room_created");
+  host.send(JSON.stringify({ type: "create_room", name: "Host" }));
+  const created = await createdWait;
+
+  const joinedWait = waitMessage(guest, m => m.type === "room_joined");
+  guest.send(JSON.stringify({ type: "join_room", roomCode: created.roomCode, name: "Guest" }));
+  await joinedWait;
+
+  const fullWait = waitMessage(waiting, m => m.type === "error" && m.code === "ROOM_FULL");
+  waiting.send(JSON.stringify({ type: "join_room", roomCode: created.roomCode, name: "Waiting" }));
+  await fullWait;
+
+  const leftWait = waitMessage(host, m => m.type === "player_left");
+  const statusWait = waitMessage(host, m => m.type === "room_status" && m.status === "waiting");
+  guest.close();
+  await leftWait;
+  await statusWait;
+
+  const rejoinedWait = waitMessage(waiting, m => m.type === "room_joined");
+  waiting.send(JSON.stringify({ type: "join_room", roomCode: created.roomCode, name: "Waiting" }));
+  await rejoinedWait;
+});
