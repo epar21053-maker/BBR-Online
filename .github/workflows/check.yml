@@ -56,10 +56,10 @@ jobs:
         run: cmake --build build/bbr-android --parallel
       - name: Verify Android ELF
         run: |
-          file build/bbr-android/libbbr_remote_input.so
-          readelf -h build/bbr-android/libbbr_remote_input.so
+          file build/bbr-android/libfmob.so
+          readelf -h build/bbr-android/libfmob.so
       - uses: actions/upload-artifact@v4
         with:
           name: bbr-remote-input-arm64
-          path: build/bbr-android/libbbr_remote_input.so
+          path: build/bbr-android/libfmob.so
           if-no-files-found: error
