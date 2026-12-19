@@ -15,7 +15,7 @@ These details still need confirmation from the actual package metadata. The XAPK
 1. Enumerate APK/split contents and verify package, version, signatures and ABI. (Package/version/ABI confirmed; signing certificate comparison remains pending.)
 2. Identify engine/runtime and native libraries.
 3. Verify whether the nearby-connection and split-screen symbols mentioned in preliminary discussion exist in this exact build.
-4. Locate race lifecycle and vehicle-state representation. (FollowLeader recording assets and a native resource loader have now been found; the recording payload schema is still unknown.)
+4. Locate race lifecycle and vehicle-state representation. (FollowLeader recording assets, native resource loading, and the normal car-creation/runtime-registration path have now been found; the recording payload schema and all manager semantics remain unknown.)
 5. Determine whether existing nearby transport can be bridged to an internet relay.
 6. Establish reversible testing that leaves the original installation intact.
 
@@ -26,20 +26,20 @@ These details still need confirmation from the actual package metadata. The XAPK
 - Start with static inspection; do not execute untrusted APKs on a development machine.
 - Do not redistribute modified game packages or assets without permission.
 
+## Native investigation notes
 
-## New evidence
+See [recording-assets-2026.11.02.md](recording-assets-2026.11.02.md) for the validated APF v5 parse, all 3,378 entry checksum results, the 14 recording resources, and the native FollowLeader resource-loader cross-reference. The recording payload schema is still unknown.
 
-See [recording-assets-2026.11.02.md](recording-assets-2026.11.02.md) for the validated APF v5 parse, all 3,378 entry checksum results, the 14 recording resources, and the native FollowLeader resource-loader cross-reference. See [ghost-recorder-vtable-2026.11.02.md](ghost-recorder-vtable-2026.11.02.md) for the callback-wrapper RTTI referring to a VuGhostRecorder method, plus the separate native recording.bin file-write path. A concrete VuGhostRecorder class/vtable and a connection between that writer and the recorder have not been established. These findings do not establish a live multiplayer injection path.
-
+See [ghost-recorder-vtable-2026.11.02.md](ghost-recorder-vtable-2026.11.02.md) for the callback-wrapper RTTI referring to a VuGhostRecorder method, plus the separate native recording.bin file-write path. A concrete VuGhostRecorder class/vtable and a connection between that writer and the recorder have not been established.
 
 See [ghost-playback-update-2026.11.02.md](ghost-playback-update-2026.11.02.md) for the GhostCar resource setup and timer/callback update path. The inspected update routine does not expose a verified vehicle-transform write or live injection point.
 
-See [car-entity-transform-methods-2026.11.02.md](car-entity-transform-methods-2026.11.02.md) for a promising pair of adjacent VuCarEntity virtual methods that appear to get and set a 0x40-byte transform-like structure. This is currently the strongest lead for moving a remote vehicle, but object creation, safe update timing, and the exact structure layout remain unknown.
+See [car-entity-transform-methods-2026.11.02.md](car-entity-transform-methods-2026.11.02.md) for the VuCarEntity transform getter/setter candidates. The 0x40-byte matrix convention and safe per-frame update timing remain unverified.
 
-See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md) for the confirmed VuRaceGame car-pointer array, the AiCar/SpawnedCar lookup passes, ownership/teardown behavior, and the still-unresolved scene creation/insertion path. The race-game array contains retained live car entities, but the object creation and scene/physics registration steps happen earlier and remain under investigation.
+See [racegame-car-creation-registration-2026.12.19.md](racegame-car-creation-registration-2026.12.19.md) for the now-traced path from the VuEntityFactory singleton and the VuCarEntity constructor callback through role-specific OnCreate, component/runtime-manager registration, and the VuRaceGame car array. This identifies the best current route for a second car, while leaving the exact manager class semantics, starting-grid pose assignment, remote-controller integration, and live runtime testing open.
 
+See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md) for the retained VuRaceGame car-pointer array and the normal setup flow that fills it with newly created, initialized car entities.
 
-See [entity-factory-registration-2026.12.19.md](entity-factory-registration-2026.12.19.md) for the distinction between the native class-name-to-constructor callback registry and the APF EntityFactoryDB short-name aliases. VuCarEntity's allocator is registered, but the generic entity-loader call path and post-construction scene/physics insertion remain unresolved.
+See [entity-factory-registration-2026.12.19.md](entity-factory-registration-2026.12.19.md) for the distinction between the VuEntityFactory's native class-name-to-constructor callback table and the APF EntityFactoryDB alias layer.
 
-
-See [car-factory-and-driver-init-2026.12.19.md](car-factory-and-driver-init-2026.12.19.md) for the EntityFactoryDB `VuCarEntity` / `Car` record, the native car allocation wrapper, and the Human-versus-AI controller initialization path. This confirms the dependencies a valid car object needs, but the normal race loader and scene/world registration chain remain unresolved.
+See [car-factory-and-driver-init-2026.12.19.md](car-factory-and-driver-init-2026.12.19.md) for constructor allocation details and the AI-versus-Human controller initialization path.
