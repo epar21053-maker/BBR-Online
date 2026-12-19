@@ -57,3 +57,6 @@ See [VuInputManagerImpl action reads and writes](input-manager-implementation-20
 
 
 See [input-manager frame queue and SDL slots](input-manager-frame-queue-and-sdl-slots-2026.12.19.md) for the confirmed eight physical SDL gamepad slots, the per-frame additive float accumulator, and one-update button latch. This rules out treating index 1 as a ready-made remote player, while identifying a potential game-thread input seam that still requires runtime timing verification.
+
+
+See [empty SDL slot and remote-input hook path](empty-sdl-slot-remote-input-hook-2026.12.19.md) for the combined HumanDriver branch and InputManager update analysis. Although the eight slots belong to physical SDL gamepads, an unused slot has a valid initialized record and the inspected HumanDriver path continues named-action queries when its type is zero. A hook at the start of `0x515C40` could feed the one-frame input accumulators before they are consumed. This remains a static-analysis design; no hook or second car has been tested in-game.
