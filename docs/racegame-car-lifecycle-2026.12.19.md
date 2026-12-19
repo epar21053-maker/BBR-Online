@@ -2,7 +2,7 @@
 
 ## Scope
 
-Static analysis of the supplied ARM64 `libmain.so` from the BBR1 XAPK. This note records how normal race setup creates, initializes, registers, and retains the car entities referenced by `VuRaceGame`. No proprietary game assets or binaries are included.
+Static analysis of the supplied ARM64 `libmain.so` from the BBR1 XAPK. This note records how normal race setup creates, initializes, registers, positions, and retains the car entities referenced by `VuRaceGame`. No proprietary game assets or binaries are included.
 
 ## Confirmed structures and functions
 
@@ -42,10 +42,13 @@ The same initialization path calls `0x3CEB34` with the car pointer and a separat
 
 After `OnCreate` and the transform/physics-state setup routine `0x2C79D4`, `0x3B2D18` computes the entity-name hash through `0x47F080` and appends the pointer to the array at `this + 0xA0`.
 
-The main observed call sites for `0x3B2D18` are:
+### Start-grid transform assignment in Quick Race
 
-- `0x3E724C`, following construction of a race-mode object in a mode/configuration setup path;
-- `0x3F3C4C`, following construction of another race-mode object.
+The same gameplay manager at pointer storage `0x8C63D8) also collects `VuGridPositionEntity` instances. The registration callback at `0x321A1C` either stores an active grid entity at manager offset `+0x78) (state `1`) or appends a regular grid-position entity to the ordered vector at `+0x60/+0x68) (state `0`).
+
+The `VuQuickRaceGame` vtable contains method `0x3B50F4`. It iterates over the car array and ordered grid-position vector using the same index, builds a transform from each grid entity, and applies it to the corresponding car's transform component through `0x46CD34). Details and decoded BeachA grid-template positions are documented in [quickrace-start-grid-transform-path-2026.12.19.md](quickrace-start-grid-transform-path-2026.12.19.md).
+
+This establishes how normal Quick Race assigns start transforms. It does not yet prove how to add a grid entity or car after race startup, or whether the same setup method may safely be rerun at runtime.
 
 ### Evidence that entries are live car objects
 
@@ -59,18 +62,19 @@ Together, these accesses support that the array contains retained live vehicle e
 
 ## Implication for multiplayer work
 
-The normal race setup provides a concrete engine-owned path for constructing a second `VuCarEntity`: use the same factory, name/configuration assignment, `OnCreate`, controller and component initialization, runtime registration, and race-list insertion. Appending an arbitrary pointer to `this + 0xA0` is unsafe because the game relies on driver/controller, transform, component, registration, refcount, and other per-car state.
+The normal race setup provides a concrete engine-owned path for constructing a second `VuCarEntity): use the same factory, name/configuration assignment, `OnCreate`, controller and component initialization, runtime registration, start-grid transform assignment, and race-list insertion. Appending an arbitrary pointer to `this + 0xA0` is unsafe because the game relies on driver/controller, transform, component, registration, refcount, and other per-car state.
 
 The previously identified `VuCarEntity` transform setter candidate at `0x2CA8DC` remains relevant only after a valid second car object exists. Its per-frame suitability and the correct game-thread phase remain unverified.
 
 ## Next reverse-engineering targets
 
 1. Recover the exact class and semantics of the manager methods at `0x87C040` and the runtime list manager at `0x87C0C8`.
-2. Find how the starting-grid transform is assigned and how the normal race chooses a player/AI controller role.
-3. Determine whether a second human-role car can be created without replacing or sharing the local player's input.
-4. Trace safe per-frame transform updates and object teardown/disconnect.
-5. Implement a minimal runtime spawn experiment before wiring the WebSocket relay to the car.
+2. Determine how the ordered starting-grid entity list is built and how a second valid start position can be safely registered.
+3. Find how the normal race chooses AI versus human role and assigns a starting-grid transform to each entity.
+4. Determine whether a second human-role car can be created without replacing or sharing the local player's input.
+5. Trace safe per-frame transform updates and object teardown/disconnect.
+6. Implement a minimal runtime spawn experiment before wiring the WebSocket relay to the car.
 
 ## Limitations
 
-This is static disassembly analysis only. No runtime hook, dynamic instrumentation, patched native library, Android bridge, or playable APK has been produced from these findings. The function names above are address labels, not recovered source-level symbols; semantic descriptions are based on observed data flow and cross-references.
+This is static disassembly analysis only. No runtime hook, dynamic instrumentation, patched native library, Android bridge, or playable multiplayer APK has been produced from these findings. The function names above are address labels, not recovered source-level symbols; semantic descriptions are based on observed data flow and cross-references.
