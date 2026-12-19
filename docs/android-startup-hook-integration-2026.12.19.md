@@ -115,3 +115,18 @@ The packager:
 The DEX patcher was run against the supplied real `classes2.dex`: it changed exactly one string ID, referenced once by `MainActivity.onCreate`; `fmodstudio` remains intact. DEX size and offsets are unchanged, and the SHA-1/Adler-32 fields validate. Unit tests for the DEX patcher and binary-manifest package rewrite pass in CI run [50470970565](https://github.com/epar21053-maker/BBR-Online/actions/runs/50470970565).
 
 The packager itself has not yet been run end-to-end on the supplied XAPK, and the resulting split set has not been installed on a device. It produces a **hook smoke-test package only**, not a multiplayer game. It requires Python 3, `keytool`, `jarsigner`, a test keystore and its password in `BBR_KEYSTORE_PASSWORD`.
+
+
+## Produced local smoke-test XAPK
+
+A local test package was assembled from the user's supplied XAPK and the CI-built `libfmob.so`:
+
+- Output: `BBR-Online-hook-smoke-test.xapk`
+- Package ID: `com.vectorunit.purple.bbronline1` (can coexist with the Play package)
+- Six APK splits retained and re-signed with one generated test certificate.
+- All six split APK v1 signatures pass `jarsigner -verify`.
+- DEX patch: exactly one `fmod` string becomes `fmob`; `fmodstudio` remains.
+- Native library: stored uncompressed and 4 KiB aligned in the arm64 split.
+- XAPK metadata and all split package IDs were checked.
+
+This artifact is a **startup/hook smoke test only**. It has not been installed or launched on a physical Android device, so FMOD JNI forwarding and actual Dobby hook installation remain unverified. It does not contain a WebSocket client or second car and cannot yet be used for an online race. The local test keystore must be preserved if a later build should update this test package; otherwise Android will require uninstalling the old test package before installing a build signed with a different key.
