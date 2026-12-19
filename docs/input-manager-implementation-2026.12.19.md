@@ -109,3 +109,6 @@ The second approach may be safer because it can leave the game's normal input pi
 ## Limitations
 
 Static analysis only. The write-side methods have not been called at runtime, the per-controller record allocation path is not yet fully recovered, and no input has been injected into the game. A second Human car, remote slot, native bridge, and modified APK do not yet exist.
+
+
+The updater `0x515C40` processes controllers 0–7 and consumes transient input contributions. For float actions it reads `actionRecord + 0x10C`, clears that accumulator, adds the value to the expression result, clamps to `[-1, 1]), and writes the new action value at `+0x100`. The button writer `0x516A60` sets a pending latch at `+0x83); the update pass clears that latch and derives current/pressed/released states. See [input-manager-frame-queue-and-sdl-slots-2026.12.19.md](input-manager-frame-queue-and-sdl-slots-2026.12.19.md) for the full disassembly path and the SDL confirmation that the eight indices are physical gamepad slots, not free network slots.
