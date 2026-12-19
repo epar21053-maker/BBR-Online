@@ -1,5 +1,6 @@
 #include "bbr/remote_input_bridge.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -147,6 +148,21 @@ namespace {
 bbr::RemoteInputBuffer g_remote_input;
 bbr::NativeInputApi g_native_api;
 std::atomic<bool> g_native_api_ready{false};
+std::atomic<bbr::InputUpdateFn> g_original_input_update{nullptr};
+
+std::uint64_t monotonic_now_ns() noexcept {
+  const auto now = std::chrono::steady_clock::now().time_since_epoch();
+  return static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+}
+
+void input_update_detour(void* manager, float delta_time) noexcept {
+  const auto original = g_original_input_update.load(std::memory_order_acquire);
+  if (original == nullptr) return;
+
+  bbr_before_input_manager_update(manager, monotonic_now_ns());
+  original(manager, delta_time);
+}
 }
 
 extern "C" bool bbr_publish_remote_input(
@@ -168,6 +184,33 @@ extern "C" bool bbr_configure_native_input(
   }
   g_native_api = api;
   g_native_api_ready.store(true, std::memory_order_seq_cst);
+  return true;
+}
+
+extern "C" bool bbr_install_input_update_hook(
+    std::uintptr_t module_base,
+    const char* build_id,
+    std::int32_t remote_controller_index,
+    bbr::HookBackendFn install_hook) noexcept {
+  if (install_hook == nullptr) return false;
+
+  bbr::NativeInputApi api;
+  if (!bbr::resolve_native_input_api(module_base, build_id,
+                                     remote_controller_index, api)) {
+    return false;
+  }
+
+  void* original = nullptr;
+  const auto target = reinterpret_cast<void*>(
+      module_base + bbr::kInputManagerUpdateOffset);
+  const int result = install_hook(
+      target, reinterpret_cast<void*>(&input_update_detour), &original);
+  if (result != 0 || original == nullptr) return false;
+
+  g_native_api = api;
+  g_original_input_update.store(
+      reinterpret_cast<bbr::InputUpdateFn>(original), std::memory_order_release);
+  g_native_api_ready.store(true, std::memory_order_release);
   return true;
 }
 
