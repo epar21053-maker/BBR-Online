@@ -3,9 +3,17 @@
 #include <jni.h>
 #include <android/log.h>
 
+#include <chrono>
+
 namespace {
 constexpr char kLogTag[] = "BBROnlineBridge";
 constexpr std::int32_t kRemoteControllerIndex = 1;
+
+std::uint64_t jni_monotonic_now_ns() noexcept {
+  const auto now = std::chrono::steady_clock::now().time_since_epoch();
+  return static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+}
 }
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
@@ -53,7 +61,7 @@ Java_com_vectorunit_purple_googleplay_MainActivity_nativePublishRemoteInput(
   snapshot.power_slide = power_slide == JNI_TRUE;
   snapshot.use_ability = use_ability == JNI_TRUE;
   return bbr_publish_remote_input(snapshot,
-                                  monotonic_now_ns()) ? JNI_TRUE : JNI_FALSE;
+                                  jni_monotonic_now_ns()) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
