@@ -30,6 +30,7 @@ if(BBR_WITH_DOBBY)
     dobby_source
     GIT_REPOSITORY https://github.com/jmpews/Dobby.git
     GIT_TAG 5dfc8546954ce3b3198132ab13fddb89ee92cdd7
+    PATCH_COMMAND git apply --whitespace=nowarn ${CMAKE_CURRENT_LIST_DIR}/patches/dobby-processruntime-fields.patch
   )
   FetchContent_MakeAvailable(dobby_source)
 
