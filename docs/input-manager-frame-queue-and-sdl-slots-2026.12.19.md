@@ -14,7 +14,7 @@ Device enumeration in `0x642B24` calls `SDL_GetJoysticks` and iterates the retur
 
 The polling routine `0x6422CC` calls `SDL_GamepadConnected` and reads SDL button states (indices 0 through 25), axes, and related joystick data from each opened handle. It updates the per-slot state and handles disconnected devices.
 
-**Conclusion:** the eight `VuSdlGamePad` slots are reserved for enumerated physical SDL gamepads. They are not eight free network-player slots. Choosing slot index 1 does not create a remote controller; the slot must be backed by an opened SDL gamepad handle and is refreshed by SDL polling.
+**Conclusion:** the eight `VuSdlGamePad` slots are physical SDL gamepad positions, not ready-made virtual/network controllers. An unused slot remains initialized with type 0 and no handle; however, the HumanDriver's inspected normal branch does not reject that empty slot and continues to query its indexed `VuInputManagerImpl` actions. See [empty SDL slot and remote-input hook](empty-sdl-slot-remote-input-hook-2026.12.19.md) for the combined code path.
 
 ## 2. VuInputManagerImpl also allocates eight controller records
 
@@ -71,3 +71,8 @@ A custom remote provider or a read-method hook filtered by the remote driver's i
 ## Limitations
 
 Static disassembly only. No SDL slot was modified, no native input write method was invoked at runtime, no remote controller has been created, and no second car has been spawned. The exact frame callback ordering and the safe remote-input hook remain unknown.
+
+
+## Empty slot is still usable by the named-action query path
+
+The `VuHumanDriver` method `0x2DD894` reads the empty SDL slot's type value (zero). Under its normal state-gate branch, this value takes the path at `0x2DDAE0), which still queries `Throttle`, `Brake`, and the other named actions from `VuInputManagerImpl`. Thus an unused index is not a real SDL/network device, but it can plausibly host a HumanDriver whose action values are injected through the manager's transient accumulators. Full call-path evidence and caveats are in [empty-sdl-slot-remote-input-hook-2026.12.19.md](empty-sdl-slot-remote-input-hook-2026.12.19.md).
