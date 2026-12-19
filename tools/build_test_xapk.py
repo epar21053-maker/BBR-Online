@@ -103,6 +103,8 @@ def rebuild_apk(source: pathlib.Path, destination: pathlib.Path,
     with zipfile.ZipFile(source, "r") as zin, zipfile.ZipFile(destination, "w") as zout:
         for old in zin.infolist():
             upper = old.filename.upper()
+            if upper == "STAMP-CERT-SHA256":
+                continue
             if upper.startswith("META-INF/") and upper.endswith((".SF", ".RSA", ".DSA", ".EC", ".MF")):
                 continue
             payload = zin.read(old.filename)
