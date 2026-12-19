@@ -6,20 +6,20 @@ Experimental online-multiplayer compatibility project for **Beach Buggy Racing (
 
 ## Goal
 
-Allow two Android players, each running their own copy of BBR1, to join the same online race. First milestone: reliable room/session transport. Game integration follows only after inspecting the exact installed build and verifying its existing local multiplayer/network interfaces.
+Allow two Android players, each running their own copy of BBR1, to join the same online race. First milestone: reliable room/session transport. The exact ARM64 build has been inspected. A candidate pre-update input hook and a host-testable native adapter core are now documented, but no hook is installed and no second car has been spawned.
 
 ## Layout
 
 - `server/` — WebSocket room server, validated input-action relay and protocol.
 - `docs/` — compatibility investigation, APF extraction path and integration plan.
   - [APF extraction research](docs/apf-extraction-path.md)
-- `android/` — reserved for a future Android bridge or companion app.
+- `android/bridge/` — host-testable C++ remote-input adapter core; the game hook and APK loader are not implemented yet.
 
 ## Milestones
 
 1. Room transport: create rooms and join by code. (Implemented; CI-tested.)
 2. Input relay: exchange validated BBR1 named actions (`Steering`, `DirectSteering`, `Throttle`, `Brake`, `PowerUp`, `PowerSlide`, `UseAbility`). (Implemented; CI-tested.)
-3. Native integration: add a remote HumanDriver and inject remote actions through the game input manager. (Static hook path identified; not implemented.)
+3. Native integration: the C++ input-adapter core is added and pinned to the inspected BBR1 build; the AArch64 hook, second HumanDriver spawn and live test remain open.
 4. Gameplay synchronization: race start, movement, items, checkpoints, collisions and finish.
 5. Android packaging, signing and two-device testing.
 
