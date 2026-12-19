@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 #include <elf.h>
-#include <vector>
 
 namespace {
 
@@ -32,7 +31,7 @@ void fake_set_button(void*, std::int32_t index, const char* action) {
 
 void test_gnu_build_id_note_parser() {
   const Elf64_Nhdr header{4U, 16U, NT_GNU_BUILD_ID};
-  const char owner[4] = {'G', 'N', 'U', '\\0'};
+  const std::uint8_t owner[4] = {'G', 'N', 'U', 0};
   const std::uint8_t build_id[16] = {
       0x22, 0x79, 0x43, 0xF2, 0x3E, 0x81, 0x8C, 0x58,
       0x8B, 0x4F, 0x62, 0x6B, 0xC2, 0xEE, 0xB8, 0x4E};
@@ -50,7 +49,7 @@ void test_gnu_build_id_note_parser() {
 
   assert(!bbr::parse_gnu_build_id_note(
       note.data(), note.size() - 1, output, sizeof(output)));
-  assert(output[0] == '\\0');
+  assert(output[0] == 0);
 
   char too_small[8]{};
   assert(!bbr::parse_gnu_build_id_note(
