@@ -63,3 +63,10 @@ The relocation table contains a function-pointer entry for 0x3b2114 at relocatio
 The writer routine itself has a clear ownership sequence: it reads an object pointer from [this + 0x168], asks a helper to obtain a string-like value from that object, creates a filename string using the literal recording.bin, then passes the data pointer and byte count from offsets +0x8 and +0x10 to the storage helper. After the write attempt, it frees the owned data buffer and object and clears [this + 0x168]. This is consistent with a one-shot flush/save-and-release operation, rather than a per-frame live update method.
 
 Important correction in interpretation: the writer's vtable relocation is separate from the VuGhostRecorder vtable at 0x835088. No direct reference currently ties the recording.bin writer to VuGhostRecorder. The two mechanisms must remain separate until a constructor, caller, or shared data object proves the connection.
+
+
+## Re-check of the writer's containing table (classification remains open)
+
+A deeper relocation-table check does not justify the earlier tentative attribution of the writer to VuEliminationGame. The relocation at 0x87fda0 resolves to 0x3b2114, but the adjacent entries at 0x87fd98 and 0x87fd90 resolve to executable functions (0x3b20ac and 0x3b2090), not to the expected Itanium ABI vtable header/typeinfo pair. The nearby typeinfo metadata includes a VuEliminationGame class-name record, but there is no direct relocation from the writer's slot to that class's typeinfo object. Therefore the function's containing data structure may be a callback/function table or a secondary structure, and its owning class is **not established**.
+
+This supersedes any informal attribution of 0x3b2114 to VuEliminationGame. The reliable conclusions remain limited to the writer's observed behavior: it reads the object at this+0x168, obtains a byte buffer and size, forms the filename recording.bin, calls the storage helper, then frees and clears the buffer holder. The owning class and producer of the buffer remain unknown.
