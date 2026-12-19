@@ -4,7 +4,7 @@
 
 This project optionally fetches and links the upstream [Dobby hook framework](https://github.com/jmpews/Dobby) when `BBR_WITH_DOBBY=ON).
 
-- Pinned source commit: `5dfc8546954ce3b3198132ab13fddb89ee92cdd7`
+- Pinned source commit: `0932d69c320e786672361ab53825ba8f4245e9d3`
 - License: Apache License 2.0
 - Upstream license file: https://github.com/jmpews/Dobby/blob/5dfc8546954ce3b3198132ab13fddb89ee92cdd7/LICENSE
 
