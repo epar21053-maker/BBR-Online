@@ -106,6 +106,10 @@ test("two clients can create a room and exchange validated race messages", async
   a.send(JSON.stringify({ type: "input_state", actions: { Steering: 1.5 } }));
   await invalidInputWait;
 
+  const partialInputWait = waitMessage(a, m => m.type === "error" && m.code === "INVALID_INPUT");
+  a.send(JSON.stringify({ type: "input_state", actions: { Steering: 0.2 } }));
+  await partialInputWait;
+
   const unknownInputWait = waitMessage(a, m => m.type === "error" && m.code === "INVALID_INPUT");
   a.send(JSON.stringify({ type: "input_state", actions: { Nitro: 1 } }));
   await unknownInputWait;
