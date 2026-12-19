@@ -5,11 +5,13 @@ on:
     paths:
       - "server/**"
       - "android/bridge/**"
+      - "tools/**"
       - ".github/workflows/check.yml"
   pull_request:
     paths:
       - "server/**"
       - "android/bridge/**"
+      - "tools/**"
       - ".github/workflows/check.yml"
 
 jobs:
