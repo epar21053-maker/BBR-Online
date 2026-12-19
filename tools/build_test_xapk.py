@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Build a separately installable BBR1 native-hook smoke-test XAPK.
+
+Requires Python 3, keytool and jarsigner. The test APK set is re-signed with a
+user-supplied key. It is not a multiplayer build: it only loads the native
+bridge and attempts the validated input hook.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import shutil
+import struct
+import subprocess
+import tempfile
+import zipfile
+
+OLD_PACKAGE = "com.vectorunit.purple.googleplay"
+TEST_PACKAGE = "com.vectorunit.purple.bbronline1"
+MAIN_ACTIVITY = OLD_PACKAGE + ".MainActivity"
+BRIDGE_ENTRY = "lib/arm64-v8a/libfmob.so"
+
+
+def read_uleb(data: bytes, offset: int) -> tuple[int, int]:
+    value = shift = 0
+    while True:
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            return value, offset
+        shift += 7
+
+
+def read_len8(data: bytes, offset: int) -> tuple[int, int]:
+    first = data[offset]
+    offset += 1
+    if first & 0x80:
+        return (((first & 0x7F) << 8) | data[offset]), offset + 1
+    return first, offset
+
+
+def read_len16(data: bytes, offset: int) -> tuple[int, int]:
+    first = struct.unpack_from("<H", data, offset)[0]
+    offset += 2
+    if first & 0x8000:
+        second = struct.unpack_from("<H", data, offset)[0]
+        return (((first & 0x7FFF) << 16) | second), offset + 2
+    return first, offset
+
+
+def patch_axml(blob: bytes) -> bytes:
+    data = bytearray(blob)
+    if len(data) < 8 or struct.unpack_from("<H", data, 0)[0] != 0x0003:
+        raise ValueError("AndroidManifest.xml is not binary XML")
+    offset = 8
+    changed = 0
+    while offset < len(data):
+        chunk_type, header_size, chunk_size = struct.unpack_from("<HHI", data, offset)
+        if chunk_size < header_size or offset + chunk_size > len(data):
+            raise ValueError("invalid binary XML chunk")
+        if chunk_type == 0x0001:
+            string_count, _, flags, strings_start, _ = struct.unpack_from(
+                "<IIIII", data, offset + 8
+            )
+            offsets_base = offset + header_size
+            strings_base = offset + strings_start
+            utf8 = (flags & 0x100) != 0
+            for index in range(string_count):
+                relative = struct.unpack_from("<I", data, offsets_base + index * 4)[0]
+                item = strings_base + relative
+                if utf8:
+                    _, cursor = read_len8(data, item)
+                    byte_len, cursor = read_len8(data, cursor)
+                    raw = bytes(data[cursor:cursor + byte_len])
+                    encoding = "utf-8"
+                else:
+                    char_len, cursor = read_len16(data, item)
+                    byte_len = char_len * 2
+                    raw = bytes(data[cursor:cursor + byte_len])
+                    encoding = "utf-16le"
+                try:
+                    value = raw.decode(encoding)
+                except UnicodeDecodeError:
+                    continue
+                if not value.startswith(OLD_PACKAGE) or value == MAIN_ACTIVITY:
+                    continue
+                replacement = (TEST_PACKAGE + value[len(OLD_PACKAGE):]).encode(encoding)
+                if len(replacement) != byte_len:
+                    raise ValueError(f"package replacement changes string length: {value}")
+                data[cursor:cursor + byte_len] = replacement
+                changed += 1
+        offset += chunk_size
+    if changed == 0:
+        raise ValueError("no package/authority strings found in binary manifest")
+    return bytes(data)
+
+
+def rebuild_apk(source: pathlib.Path, destination: pathlib.Path,
+                bridge: bytes | None = None) -> None:
+    with zipfile.ZipFile(source, "r") as zin, zipfile.ZipFile(destination, "w") as zout:
+        for old in zin.infolist():
+            upper = old.filename.upper()
+            if upper.startswith("META-INF/") and upper.endswith((".SF", ".RSA", ".DSA", ".EC", ".MF")):
+                continue
+            payload = zin.read(old.filename)
+            if old.filename == "AndroidManifest.xml":
+                payload = patch_axml(payload)
+            elif old.filename == "classes2.dex":
+                from patch_bbr1_dex_load import patch_dex
+                payload = patch_dex(payload)
+            info = zipfile.ZipInfo(old.filename, old.date_time)
+            info.compress_type = old.compress_type
+            info.comment = old.comment
+            info.extra = old.extra
+            info.internal_attr = old.internal_attr
+            info.external_attr = old.external_attr
+            info.create_system = old.create_system
+            zout.writestr(info, payload)
+        if bridge is not None:
+            if BRIDGE_ENTRY in zin.namelist():
+                raise ValueError("bridge entry already exists in arm64 split")
+            info = zipfile.ZipInfo(BRIDGE_ENTRY, (2026, 12, 19, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            current = zout.fp.tell()
+            name_bytes = BRIDGE_ENTRY.encode("utf-8")
+            padding = (-(current + 30 + len(name_bytes))) % 4096
+            if padding and padding < 4:
+                padding += 4096
+            if padding:
+                info.extra = struct.pack("<HH", 0xD935, padding - 4) + b"\0" * (padding - 4)
+            data_offset = current + 30 + len(name_bytes) + len(info.extra)
+            if data_offset % 4096:
+                raise AssertionError("failed to align native library entry")
+            zout.writestr(info, bridge)
+
+
+def align_and_verify_apk(source: pathlib.Path, destination: pathlib.Path) -> None:
+    with zipfile.ZipFile(source, "r") as zin, zipfile.ZipFile(destination, "w") as zout:
+        for old in zin.infolist():
+            payload = zin.read(old.filename)
+            info = zipfile.ZipInfo(old.filename, old.date_time)
+            info.compress_type = old.compress_type
+            info.comment = old.comment
+            info.extra = old.extra
+            info.internal_attr = old.internal_attr
+            info.external_attr = old.external_attr
+            info.create_system = old.create_system
+            if old.filename == BRIDGE_ENTRY:
+                info.compress_type = zipfile.ZIP_STORED
+                current = zout.fp.tell()
+                name_bytes = old.filename.encode("utf-8")
+                padding = (-(current + 30 + len(name_bytes))) % 4096
+                if padding and padding < 4:
+                    padding += 4096
+                info.extra = (struct.pack("<HH", 0xD935, padding - 4) + b"\0" * (padding - 4)) if padding else b""
+                data_offset = current + 30 + len(name_bytes) + len(info.extra)
+                if data_offset % 4096:
+                    raise AssertionError("native library alignment failed")
+            zout.writestr(info, payload)
+    with zipfile.ZipFile(destination, "r") as check:
+        item = check.getinfo(BRIDGE_ENTRY)
+        with destination.open("rb") as stream:
+            stream.seek(item.header_offset)
+            header = stream.read(30)
+            name_len, extra_len = struct.unpack_from("<HH", header, 26)
+            data_offset = item.header_offset + 30 + name_len + extra_len
+        if data_offset % 4096 or item.compress_type != zipfile.ZIP_STORED:
+            raise ValueError("APK native library is not stored/aligned")
+
+
+def run(command: list[str], env: dict[str, str] | None = None) -> None:
+    subprocess.run(command, check=True, env=env)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("xapk", type=pathlib.Path)
+    parser.add_argument("bridge", type=pathlib.Path)
+    parser.add_argument("output", type=pathlib.Path)
+    parser.add_argument("--keystore", type=pathlib.Path, required=True)
+    parser.add_argument("--alias", default="bbrtest")
+    args = parser.parse_args()
+    password = os.environ.get("BBR_KEYSTORE_PASSWORD")
+    if not password:
+        raise SystemExit("Set BBR_KEYSTORE_PASSWORD in the environment")
+    if not args.xapk.is_file() or not args.bridge.is_file() or not args.keystore.is_file():
+        raise SystemExit("XAPK, bridge .so and signing keystore must exist")
+
+    with tempfile.TemporaryDirectory(prefix="bbr-xapk-") as tmp_name:
+        tmp = pathlib.Path(tmp_name)
+        with zipfile.ZipFile(args.xapk) as zin:
+            zin.extractall(tmp / "input")
+        root = tmp / "input"
+        manifest_path = root / "manifest.json"
+        info_path = root / "info.json"
+        manifest = json.loads(manifest_path.read_text())
+        info = json.loads(info_path.read_text())
+        if manifest.get("package_name") != OLD_PACKAGE:
+            raise SystemExit("Unexpected XAPK package name")
+        manifest["package_name"] = TEST_PACKAGE
+        info["package_name"] = TEST_PACKAGE
+        manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
+        info_path.write_text(json.dumps(info, separators=(",", ":")))
+
+        arm64_name = "split_config.arm64_v8a.apk"
+        apk_names = [p.name for p in root.glob("*.apk")]
+        if "base.apk" not in apk_names or arm64_name not in apk_names:
+            raise SystemExit("Expected base.apk and arm64 configuration split")
+        bridge_bytes = args.bridge.read_bytes()
+
+        for name in apk_names:
+            src = root / name
+            unsigned = tmp / (name + ".unsigned.apk")
+            rebuilt = tmp / (name + ".rebuilt.apk")
+            rebuild_apk(src, unsigned, bridge_bytes if name == arm64_name else None)
+            signed = tmp / (name + ".signed.apk")
+            run([
+                "jarsigner", "-keystore", str(args.keystore),
+                "-storepass:env", "BBR_KEYSTORE_PASSWORD",
+                "-keypass:env", "BBR_KEYSTORE_PASSWORD",
+                "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256",
+                "-signedjar", str(signed), str(unsigned), args.alias,
+            ])
+            if name == arm64_name:
+                align_and_verify_apk(signed, rebuilt)
+            else:
+                shutil.copyfile(signed, rebuilt)
+            run(["jarsigner", "-verify", str(rebuilt)])
+            shutil.copyfile(rebuilt, src)
+
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            for path in sorted(root.iterdir()):
+                if path.is_file():
+                    out.write(path, path.name)
+    print(f"Built separate test package {TEST_PACKAGE}: {args.output}")
+    print("Smoke-test only: the bridge hook is not multiplayer and no second car is created.")
+
+
+if __name__ == "__main__":
+    main()
