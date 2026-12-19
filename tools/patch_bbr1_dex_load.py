@@ -38,8 +38,8 @@ def decode_string_data(data: bytearray, offset: int) -> tuple[bytes, int]:
     if end < 0:
         raise ValueError("unterminated DEX string_data_item")
     raw = bytes(data[cursor:end])
-    if len(raw) != utf16_size:
-        raise ValueError("target string is not simple one-byte ASCII MUTF-8")
+    # The declared UTF-16 length can differ from the MUTF-8 byte length.
+    # Preserve the raw bytes; the target itself is checked against ASCII below.
     return raw, end + 1
 
 
