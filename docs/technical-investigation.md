@@ -70,3 +70,6 @@ The native bridge now includes a GNU Build ID parser and `dl_iterate_phdr` looku
 The `arm64-v8a` shared library has been built and ELF-verified in GitHub Actions run [50464612064](https://github.com/epar21053-maker/BBR-Online/actions/runs/50464612064). The artifact `bbr-remote-input-arm64` contains `libbbr_remote_input.so`. The output is AArch64 ELF64, targets Android API 24, and has no `libc++_shared.so` dependency. The original XAPK's `libmain.so` Build ID was independently re-read as `227943f23e818c588b4f626bc2eeb84e`, matching the bridge target.
 
 An Android-only `JNI_OnLoad` bootstrap has now been added. When the bridge is loaded, it attempts to locate the loaded `libmain.so`, verify the GNU Build ID, and install the Dobby hook at the input-manager update. This code has not yet been run on a device. The missing step is to make the BBR1 Java/SDL startup path load the bridge before the game's update loop begins; no APK has been patched or signed yet.
+
+
+See [Android startup hook integration](android-startup-hook-integration-2026.12.19.md) for the MainActivity/SDLActivity load order, the proposed bridge load insertion after the superclass `onCreate`, required JNI methods, split packaging/signing constraints, and the still-missing APK rebuild.
