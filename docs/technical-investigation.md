@@ -40,3 +40,6 @@ See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md)
 
 
 See [entity-factory-registration-2026.12.19.md](entity-factory-registration-2026.12.19.md) for the distinction between the native class-name-to-constructor callback registry and the APF EntityFactoryDB short-name aliases. VuCarEntity's allocator is registered, but the generic entity-loader call path and post-construction scene/physics insertion remain unresolved.
+
+
+See [car-factory-and-driver-init-2026.12.19.md](car-factory-and-driver-init-2026.12.19.md) for the EntityFactoryDB `VuCarEntity` / `Car` record, the native car allocation wrapper, and the Human-versus-AI controller initialization path. This confirms the dependencies a valid car object needs, but the normal race loader and scene/world registration chain remain unresolved.
