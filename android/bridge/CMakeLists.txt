@@ -43,6 +43,11 @@ if(BBR_WITH_DOBBY)
   target_compile_definitions(bbr_remote_input PUBLIC BBR_WITH_DOBBY=1)
 endif()
 
+if(ANDROID AND BBR_WITH_DOBBY)
+  target_sources(bbr_remote_input PRIVATE src/jni_bootstrap.cpp)
+  target_link_libraries(bbr_remote_input PUBLIC log)
+endif()
+
 if(BBR_BUILD_TESTS)
   enable_testing()
   add_executable(bbr_remote_input_test tests/remote_input_bridge_test.cpp)
