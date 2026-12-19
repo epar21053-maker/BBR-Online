@@ -7,6 +7,8 @@
 #include <limits>
 #include <string>
 #include <vector>
+#include <elf.h>
+#include <vector>
 
 namespace {
 
@@ -25,6 +27,34 @@ void fake_add_float(void*, std::int32_t index, const char* action, float value) 
 
 void fake_set_button(void*, std::int32_t index, const char* action) {
   g_calls.push_back({action, 1.0F, true, index});
+}
+
+
+void test_gnu_build_id_note_parser() {
+  const Elf64_Nhdr header{4U, 16U, NT_GNU_BUILD_ID};
+  const char owner[4] = {'G', 'N', 'U', '\\0'};
+  const std::uint8_t build_id[16] = {
+      0x22, 0x79, 0x43, 0xF2, 0x3E, 0x81, 0x8C, 0x58,
+      0x8B, 0x4F, 0x62, 0x6B, 0xC2, 0xEE, 0xB8, 0x4E};
+
+  std::vector<std::uint8_t> note(sizeof(header) + sizeof(owner) + sizeof(build_id));
+  std::memcpy(note.data(), &header, sizeof(header));
+  std::memcpy(note.data() + sizeof(header), owner, sizeof(owner));
+  std::memcpy(note.data() + sizeof(header) + sizeof(owner),
+              build_id, sizeof(build_id));
+
+  char output[65]{};
+  assert(bbr::parse_gnu_build_id_note(
+      note.data(), note.size(), output, sizeof(output)));
+  assert(std::string(output) == bbr::kTargetBuildId);
+
+  assert(!bbr::parse_gnu_build_id_note(
+      note.data(), note.size() - 1, output, sizeof(output)));
+  assert(output[0] == '\\0');
+
+  char too_small[8]{};
+  assert(!bbr::parse_gnu_build_id_note(
+      note.data(), note.size(), too_small, sizeof(too_small)));
 }
 
 void test_buffer_round_trip_and_timeout() {
@@ -169,6 +199,7 @@ void test_apply_uses_game_action_names_and_relatches_buttons() {
 }  // namespace
 
 int main() {
+  test_gnu_build_id_note_parser();
   test_buffer_round_trip_and_timeout();
   test_invalid_values_are_rejected();
   test_native_api_requires_exact_build_and_valid_slot();
