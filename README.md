@@ -15,6 +15,7 @@ Allow two Android players, each running their own copy of BBR1, to join the same
   - [APF extraction research](docs/apf-extraction-path.md)
 - `android/bridge/` — host-testable C++ remote-input adapter and Android `libfmob.so` bridge.
 - `tools/patch_bbr1_dex_load.py` — layout-preserving patcher for the target MainActivity DEX library-load string.
+- `tools/build_test_xapk.py` — creates a separately signed, separately named Android hook-smoke-test XAPK from the supplied original split package. It does not create multiplayer gameplay.
 
 ## Milestones
 
