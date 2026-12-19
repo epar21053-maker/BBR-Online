@@ -56,7 +56,10 @@ function cleanState(s) {
 function cleanInputActions(actions) {
   if (!actions || typeof actions !== "object" || Array.isArray(actions)) return null;
   const keys = Object.keys(actions);
-  if (!keys.length || keys.some(key => !FLOAT_INPUT_ACTIONS.has(key) && !BUTTON_INPUT_ACTIONS.has(key))) return null;
+  const requiredKeys = [...FLOAT_INPUT_ACTIONS, ...BUTTON_INPUT_ACTIONS];
+  if (keys.length !== requiredKeys.length ||
+      requiredKeys.some(key => !Object.prototype.hasOwnProperty.call(actions, key)) ||
+      keys.some(key => !FLOAT_INPUT_ACTIONS.has(key) && !BUTTON_INPUT_ACTIONS.has(key))) return null;
 
   const clean = {};
   for (const key of keys) {
