@@ -73,3 +73,6 @@ An Android-only `JNI_OnLoad` bootstrap has now been added. When the bridge is lo
 
 
 See [Android startup hook integration](android-startup-hook-integration-2026.12.19.md) for the MainActivity/SDLActivity load order, the proposed bridge load insertion after the superclass `onCreate`, required JNI methods, split packaging/signing constraints, and the still-missing APK rebuild.
+
+
+The latest Android bridge, including the FMOD `JNI_OnLoad` compatibility forwarder, passed CI in run [50466429055](https://github.com/epar21053-maker/BBR-Online/actions/runs/50466429055). The artifact's ELF Build ID is `19339384c04834b35f2f6df3132fa6dd0d884922`; SHA-256 is `efefb889271bcbc307b49e29185bcf85a2e6d3de5f59c08412c2a42d07961bb3`. The startup report now documents a minimal DEX strategy that repurposes the original `System.loadLibrary("fmod")` call after SDL has loaded `libmain.so`. This is not yet rebuilt or device-tested.
