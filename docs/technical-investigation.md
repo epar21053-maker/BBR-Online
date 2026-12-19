@@ -60,3 +60,6 @@ See [input-manager frame queue and SDL slots](input-manager-frame-queue-and-sdl-
 
 
 See [empty SDL slot and remote-input hook path](empty-sdl-slot-remote-input-hook-2026.12.19.md) for the combined HumanDriver branch and InputManager update analysis. Although the eight slots belong to physical SDL gamepads, an unused slot has a valid initialized record and the inspected HumanDriver path continues named-action queries when its type is zero. A hook at the start of `0x515C40` could feed the one-frame input accumulators before they are consumed. This remains a static-analysis design; no hook or second car has been tested in-game.
+
+
+The native bridge now includes a GNU Build ID parser and `dl_iterate_phdr` lookup for the loaded `libmain.so`; it verifies the loaded image before resolving internal addresses. The CMake target is a shared library, and CI now has a dedicated Android `arm64-v8a` build/artifact job. This still does not load the library into the original game process or modify/package an APK.
