@@ -6,25 +6,27 @@ Static ARM64 disassembly of the supplied BBR1 `libmain.so`, cross-checked agains
 
 ## Findings
 
-### 1. Native constructors are registered by exact class name
+### 1. The factory singleton and native constructor registry
 
-The native initialization routine beginning at `0x2A6060` repeatedly calls `0x48219C` with:
+The global slot at `0x87B3C8` relocates to pointer storage at `0x8C82D0`. The singleton is allocated by `0x4818A8`, which installs vtable address point `0x838E28`. The RTTI record associated with that vtable contains the class name `15VuEntityFactory` (name string at `0x153C2A`). The factory's vtable slot `+0x30` resolves to `0x481900`, which loads and processes `EntityFactoryDB`.
 
-- the global native entity-factory map as `x0`;
-- an entity class name as `x1`;
+The native initialization routine `0x2A6060` registers entity constructors into this same singleton. It calls `0x48219C` with:
+
+- the `VuEntityFactory` object as `x0`;
+- an entity class-name string as `x1`;
 - a constructor/allocator callback address as `x2`.
 
-The registration function hashes the class-name string using FNV-1a, finds or creates a map entry, then stores the callback pointer at entry offset `+0x48`.
+The registration function hashes the class name and stores the callback pointer at the selected 0x50-byte record's offset `+0x48`.
 
-For `VuCarEntity`, the relevant registration sequence is at `0x2A9A38–0x2A9A70`:
+For `VuCarEntity`, the registration sequence at `0x2A9A38–0x2A9A70` stores callback `0x2C67A8`. The callback allocates `0xC68` bytes and invokes the `VuCarEntity` constructor at `0x2C67E8`.
 
-- loads the literal `VuCarEntity`;
-- loads a function pointer whose relocation resolves to `0x2C67A8`;
-- passes both to `0x48219C`.
+### 2. Lookup and invocation
 
-The callback at `0x2C67A8` allocates `0xC68` bytes and calls the `VuCarEntity` constructor. Thus, the native factory has an explicit, registered constructor path for a car entity.
+The helper `0x3AA1B8` obtains the `VuCarEntity` class-name key and calls `0x4823EC` on the `VuEntityFactory` object. `0x4823EC` computes the FNV-1a hash, finds the corresponding table record, loads its callback pointer from offset `+0x48`, and tail-calls it. The returned pointer is a newly allocated `VuCarEntity` when the registered callback is the car allocator.
 
-### 2. A separate data asset provides aliases
+This is the factory path used from the normal race setup routine `0x3B2D18`. That routine creates fresh car entities, assigns names `AiCarXX` and `SpawnedCarXX`, applies per-car configuration, and runs the normal car initialization path. See [racegame-car-creation-registration-2026.12.19.md](racegame-car-creation-registration-2026.12.19.md).
+
+### 3. Separate data-driven aliases
 
 The parsed APF resource `VuDBAsset__EntityFactoryDB` contains records pairing fully qualified entity class names with short aliases. Examples include:
 
@@ -32,31 +34,21 @@ The parsed APF resource `VuDBAsset__EntityFactoryDB` contains records pairing fu
 - `VuShowroomCarEntity` → `ShowroomCar`;
 - `VuGarageCarEntity` → `GarageCar`.
 
-The native routine at `0x481900` references the literal `EntityFactoryDB`, loads the corresponding resource through the asset/resource manager, iterates its records, and builds runtime lookup records. This is the data-driven alias/type layer, distinct from the native callback registry populated by `0x2A6060`.
-
-### 3. Creation and scene insertion are not yet proven
-
-These findings establish the availability of a native constructor callback and a database that maps short names to fully qualified entity types. They do **not** yet identify the complete caller that:
-
-1. resolves a serialized entity description to a class name;
-2. looks up and invokes the constructor callback;
-3. supplies the entity's properties and calls its creation/initialization hook;
-4. registers the resulting entity with the active scene, renderer, and physics world;
-5. exposes the entity under a key such as `AiCar01` or `SpawnedCar01`.
-
-The previously documented `VuRaceGame` array lookup happens after car entities already exist. The transform setter candidate at `0x2CA8DC` is useful only after a fully initialized second car is available.
+The native routine `0x481900` references the literal `EntityFactoryDB`, loads the corresponding resource through the asset/resource manager, iterates its records, and builds runtime alias/type records. These aliases are distinct from the native class-name-to-allocator callback registrations described above.
 
 ## Practical implication
 
-The game does not lack a constructor for `VuCarEntity`; that path is present and registered. The unresolved problem is the engine-owned object creation/loading pipeline and its scene/physics lifecycle. Calling the constructor callback alone would create an incomplete object and is not a safe spawning method.
+The native factory is present and the normal race setup uses it to create cars. The important path is not a direct allocation followed by manual insertion: a valid car must receive the race's property/configuration data, complete its role-specific `OnCreate` path, initialize its components, register with runtime managers, and only then enter the `VuRaceGame` car array.
+
+The exact world/render/physics semantics of each manager call remain under investigation. The currently documented call sites prove that runtime manager interfaces and manager-owned car lists are updated, but do not yet identify all render-side consequences.
 
 ## Next targets
 
-1. Trace the generic serialized-entity loader from entity type/property records to the registered callback lookup.
-2. Follow its post-construction path through the entity creation hook and world/scene registration.
-3. Reconstruct how a normal race creates and registers the pre-existing AI cars before `VuRaceGame` resolves `AiCarXX`.
-4. Only then prototype a second car using the same lifecycle, before attempting network-driven movement.
+1. Identify the exact manager classes and semantics behind `0x87C040` and `0x87C0C8`.
+2. Trace the starting-grid transform assignment and choose an appropriate role/controller for a remote player.
+3. Determine the safe game-thread phase for network-driven transforms and the correct teardown path.
+4. Prototype runtime creation of a second car using the engine-owned path before connecting network input.
 
 ## Limitations
 
-Static analysis only. No constructor callback has been called in a running game. No second car has been spawned, no live hook has been tested, and no modified APK has been produced.
+Static analysis only. No constructor callback has been called through a runtime hook. No second car has been spawned in a running game, no live hook has been tested, and no modified APK has been produced.
