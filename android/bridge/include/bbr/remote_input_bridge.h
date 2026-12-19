@@ -107,4 +107,11 @@ bool bbr_install_input_update_hook(std::uintptr_t module_base,
                                    std::int32_t remote_controller_index,
                                    bbr::HookBackendFn install_hook) noexcept;
 
+#if defined(BBR_WITH_DOBBY)
+// Available only when CMake option BBR_WITH_DOBBY is enabled.
+bool bbr_install_dobby_input_hook(std::uintptr_t module_base,
+                                  const char* build_id,
+                                  std::int32_t remote_controller_index) noexcept;
+#endif
+
 }
