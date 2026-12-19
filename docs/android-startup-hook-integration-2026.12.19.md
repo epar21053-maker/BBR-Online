@@ -97,3 +97,21 @@ The bridge's required shared libraries are Android system libraries (`libdl`, `l
 ## Current limitation
 
 The `.so` is a validated native component, not an APK and not installable by itself. No modified base APK, rebuilt split set, signed test package, in-game hook observation, second car, or playable multiplayer race has been produced yet.
+
+
+## Separate-package smoke-test builder
+
+A local packager is now checked in at `tools/build_test_xapk.py`. It creates a separate application ID, `com.vectorunit.purple.bbronline1`, while keeping the Java class name `com.vectorunit.purple.googleplay.MainActivity` intact for the native JNI exports. The new ID is the same byte length as the original, so the binary XML string pool can be patched without moving its offsets. Provider authorities and the app's custom dynamic-receiver permission are changed with the package ID.
+
+The packager:
+- patches the base APK's `classes2.dex` string from `fmod` to `fmob`;
+- inserts `libfmob.so` into the arm64 configuration split;
+- rewrites all split manifests to the test package ID;
+- removes stale Play signing stamps and old signature files;
+- signs every split with one supplied test keystore;
+- stores and 4 KiB-aligns native libraries in the arm64 split;
+- updates XAPK metadata and emits a new XAPK.
+
+The DEX patcher was run against the supplied real `classes2.dex`: it changed exactly one string ID, referenced once by `MainActivity.onCreate`; `fmodstudio` remains intact. DEX size and offsets are unchanged, and the SHA-1/Adler-32 fields validate. Unit tests for the DEX patcher and binary-manifest package rewrite pass in CI run [50470970565](https://github.com/epar21053-maker/BBR-Online/actions/runs/50470970565).
+
+The packager itself has not yet been run end-to-end on the supplied XAPK, and the resulting split set has not been installed on a device. It produces a **hook smoke-test package only**, not a multiplayer game. It requires Python 3, `keytool`, `jarsigner`, a test keystore and its password in `BBR_KEYSTORE_PASSWORD`.
