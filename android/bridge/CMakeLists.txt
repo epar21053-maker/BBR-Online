@@ -11,7 +11,10 @@ add_library(bbr_remote_input SHARED
 target_include_directories(bbr_remote_input PUBLIC include)
 target_compile_features(bbr_remote_input PUBLIC cxx_std_17)
 target_compile_options(bbr_remote_input PRIVATE -Wall -Wextra -Wpedantic)
-set_target_properties(bbr_remote_input PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(bbr_remote_input PROPERTIES
+  POSITION_INDEPENDENT_CODE ON
+  OUTPUT_NAME "fmob"
+)
 
 if(BBR_WITH_DOBBY)
   if(ANDROID AND NOT ANDROID_ABI STREQUAL "arm64-v8a")
