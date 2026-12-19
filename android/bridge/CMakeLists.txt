@@ -4,8 +4,9 @@ project(bbr_remote_input_bridge LANGUAGES CXX)
 option(BBR_BUILD_TESTS "Build host-side bridge tests" ON)
 option(BBR_WITH_DOBBY "Fetch and link the pinned Dobby inline-hook backend" OFF)
 
-add_library(bbr_remote_input STATIC
+add_library(bbr_remote_input SHARED
   src/remote_input_bridge.cpp
+  src/loaded_module_probe.cpp
 )
 target_include_directories(bbr_remote_input PUBLIC include)
 target_compile_features(bbr_remote_input PUBLIC cxx_std_17)
@@ -33,8 +34,12 @@ if(BBR_WITH_DOBBY)
   )
   FetchContent_MakeAvailable(dobby_source)
 
+  set_target_properties(dobby_static PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_sources(bbr_remote_input PRIVATE src/dobby_hook_backend.cpp)
-  target_link_libraries(bbr_remote_input PUBLIC dobby_static)
+  target_link_libraries(bbr_remote_input PUBLIC dobby_static ${CMAKE_DL_LIBS})
+  if(ANDROID)
+    target_link_libraries(bbr_remote_input PUBLIC log)
+  endif()
   target_compile_definitions(bbr_remote_input PUBLIC BBR_WITH_DOBBY=1)
 endif()
 
