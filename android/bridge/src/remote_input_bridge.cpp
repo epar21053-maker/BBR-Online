@@ -10,6 +10,14 @@ bool valid_float(float value) noexcept {
   return std::isfinite(value) && value >= -1.0F && value <= 1.0F;
 }
 
+bool valid_snapshot(const RemoteInputSnapshot& snapshot) noexcept {
+  return valid_float(snapshot.steering) &&
+         valid_float(snapshot.direct_steering) &&
+         valid_float(snapshot.throttle) &&
+         valid_float(snapshot.brake) &&
+         valid_float(snapshot.power_up);
+}
+
 constexpr char kSteering[] = "Steering";
 constexpr char kDirectSteering[] = "DirectSteering";
 constexpr char kThrottle[] = "Throttle";
@@ -117,7 +125,7 @@ void apply_remote_input(void* manager,
   if (manager == nullptr || api.add_float_action == nullptr ||
       api.set_button_action == nullptr ||
       api.remote_controller_index < 0 || api.remote_controller_index > 7 ||
-      !valid(snapshot)) {
+      !valid_snapshot(snapshot)) {
     return;
   }
 
