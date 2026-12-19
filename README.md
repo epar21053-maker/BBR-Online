@@ -19,7 +19,7 @@ Allow two Android players, each running their own copy of BBR1, to join the same
 
 1. Room transport: create rooms and join by code. (Implemented; CI-tested.)
 2. Input relay: exchange validated BBR1 named actions (`Steering`, `DirectSteering`, `Throttle`, `Brake`, `PowerUp`, `PowerSlide`, `UseAbility`). (Implemented; CI-tested.)
-3. Native integration: the C++ input-adapter core is added and pinned to the inspected BBR1 build; the AArch64 hook, second HumanDriver spawn and live test remain open.
+3. Native integration: host tests and Android `arm64-v8a` bridge artifact pass CI; JNI bootstrap attempts the validated hook when loaded. Loading it from BBR1 startup, a second HumanDriver spawn, and device testing remain open.
 4. Gameplay synchronization: race start, movement, items, checkpoints, collisions and finish.
 5. Android packaging, signing and two-device testing.
 
