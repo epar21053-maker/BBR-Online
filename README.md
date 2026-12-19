@@ -10,18 +10,18 @@ Allow two Android players, each running their own copy of BBR1, to join the same
 
 ## Layout
 
-- `server/` — WebSocket room server and protocol.
+- `server/` — WebSocket room server, validated input-action relay and protocol.
 - `docs/` — compatibility investigation, APF extraction path and integration plan.
   - [APF extraction research](docs/apf-extraction-path.md)
 - `android/` — reserved for a future Android bridge or companion app.
 
 ## Milestones
 
-1. Transport prototype: create rooms, join by code, exchange player state.
-2. Build investigation: identify the game binary, native libraries and existing nearby-connection code.
-3. Integration proof: demonstrate two clients exchanging race state.
-4. Gameplay synchronization: movement, items, collisions, race start and finish.
-5. Android packaging and device testing.
+1. Room transport: create rooms and join by code. (Implemented; CI-tested.)
+2. Input relay: exchange validated BBR1 named actions (`Steering`, `DirectSteering`, `Throttle`, `Brake`, `PowerUp`, `PowerSlide`, `UseAbility`). (Implemented; CI-tested.)
+3. Native integration: add a remote HumanDriver and inject remote actions through the game input manager. (Static hook path identified; not implemented.)
+4. Gameplay synchronization: race start, movement, items, checkpoints, collisions and finish.
+5. Android packaging, signing and two-device testing.
 
 ## Run server
 
