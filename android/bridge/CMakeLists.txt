@@ -29,8 +29,7 @@ if(BBR_WITH_DOBBY)
   FetchContent_Declare(
     dobby_source
     GIT_REPOSITORY https://github.com/jmpews/Dobby.git
-    GIT_TAG 5dfc8546954ce3b3198132ab13fddb89ee92cdd7
-    PATCH_COMMAND ${CMAKE_COMMAND} -DDOBBY_SOURCE_DIR=<SOURCE_DIR> -P ${CMAKE_CURRENT_LIST_DIR}/patches/patch_dobby_processruntime.cmake
+    GIT_TAG 0932d69c320e786672361ab53825ba8f4245e9d3
   )
   FetchContent_MakeAvailable(dobby_source)
 
