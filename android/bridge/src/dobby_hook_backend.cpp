@@ -18,3 +18,9 @@ extern "C" bool bbr_install_dobby_input_hook(
                                        remote_controller_index,
                                        dobby_hook_backend);
 }
+
+extern "C" bool bbr_install_loaded_dobby_input_hook(
+    std::int32_t remote_controller_index) noexcept {
+  return bbr_install_loaded_game_hook(remote_controller_index,
+                                      dobby_hook_backend);
+}
