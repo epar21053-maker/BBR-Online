@@ -29,4 +29,4 @@ These details still need confirmation from the actual package metadata. The XAPK
 
 ## New evidence
 
-See [recording-assets-2026.11.02.md](recording-assets-2026.11.02.md) for the validated APF v5 parse, all 3,378 entry checksum results, the 14 recording resources, and the native FollowLeader resource-loader cross-reference. See [ghost-recorder-vtable-2026.11.02.md](ghost-recorder-vtable-2026.11.02.md) for the VuGhostRecorder vtable and the native recording.bin file-write path. These findings do not establish a live multiplayer injection path.
+See [recording-assets-2026.11.02.md](recording-assets-2026.11.02.md) for the validated APF v5 parse, all 3,378 entry checksum results, the 14 recording resources, and the native FollowLeader resource-loader cross-reference. See [ghost-recorder-vtable-2026.11.02.md](ghost-recorder-vtable-2026.11.02.md) for the callback-wrapper RTTI referring to a VuGhostRecorder method, plus the separate native recording.bin file-write path. A concrete VuGhostRecorder class/vtable and a connection between that writer and the recorder have not been established. These findings do not establish a live multiplayer injection path.
