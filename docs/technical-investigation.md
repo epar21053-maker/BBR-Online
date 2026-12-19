@@ -48,3 +48,6 @@ See [car-factory-and-driver-init-2026.12.19.md](car-factory-and-driver-init-2026
 
 
 See [driver-controller-runtime-2026.12.19.md](driver-controller-runtime-2026.12.19.md) for the VuAiDriver active transform/update path, the VuHumanDriver input-service polling path, and the unresolved per-controller input seam needed for a remote player. No network-backed driver or externally injected control has been implemented.
+
+
+The corrected [driver/controller runtime report](driver-controller-runtime-2026.12.19.md) now records the separate controller-slot and named-action providers used by `VuHumanDriver`. Exact action keys include `Brake`, `Steering`, `DirectSteering`, `PowerUp`, `Throttle`, `PowerSlide`, and `UseAbility`. The service write-side and concrete provider classes are still unresolved; no remote input has been injected.
