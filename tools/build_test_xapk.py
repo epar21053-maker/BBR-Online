@@ -165,15 +165,50 @@ def align_and_verify_apk(source: pathlib.Path, destination: pathlib.Path) -> Non
                 if data_offset % 4096:
                     raise AssertionError("native library alignment failed")
             zout.writestr(info, payload)
-    with zipfile.ZipFile(destination, "r") as check:
-        item = check.getinfo(BRIDGE_ENTRY)
-        with destination.open("rb") as stream:
+    verify_apk_native_alignment(destination)
+
+
+def verify_apk_native_alignment(apk_path: pathlib.Path) -> int:
+    """Verify every native library in an APK is uncompressed and page-aligned."""
+    checked = 0
+    with zipfile.ZipFile(apk_path, "r") as apk, apk_path.open("rb") as stream:
+        for item in apk.infolist():
+            if not (item.filename.startswith("lib/") and item.filename.endswith(".so")):
+                continue
             stream.seek(item.header_offset)
             header = stream.read(30)
+            if len(header) != 30 or header[:4] != b"PK\\x03\\x04":
+                raise ValueError(f"invalid local ZIP header for {item.filename}")
             name_len, extra_len = struct.unpack_from("<HH", header, 26)
             data_offset = item.header_offset + 30 + name_len + extra_len
-        if data_offset % 4096 or item.compress_type != zipfile.ZIP_STORED:
-            raise ValueError("APK native library is not stored/aligned")
+            if data_offset % 4096 or item.compress_type != zipfile.ZIP_STORED:
+                raise ValueError(
+                    f"native library is not stored/page-aligned: {apk_path.name}:{item.filename}"
+                )
+            checked += 1
+    return checked
+
+
+def write_xapk(root: pathlib.Path, output: pathlib.Path, apk_names: list[str]) -> None:
+    """Write only the six declared APK splits and the three XAPK metadata files."""
+    allowed = set(apk_names) | {"manifest.json", "info.json", "icon.png"}
+    actual_apks = {p.name for p in root.glob("*.apk")}
+    if actual_apks != set(apk_names):
+        missing = sorted(set(apk_names) - actual_apks)
+        extra = sorted(actual_apks - set(apk_names))
+        raise ValueError(f"unexpected APK split set; missing={missing}, extra={extra}")
+    missing_metadata = sorted(name for name in ("manifest.json", "info.json", "icon.png")
+                              if not (root / name).is_file())
+    if missing_metadata:
+        raise ValueError(f"missing XAPK metadata: {missing_metadata}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as out:
+        for name in sorted(allowed):
+            out.write(root / name, name)
+    with zipfile.ZipFile(output, "r") as check:
+        members = set(check.namelist())
+    if members != allowed:
+        raise ValueError(f"XAPK member allowlist mismatch: {sorted(members ^ allowed)}")
 
 
 def run(command: list[str], env: dict[str, str] | None = None) -> None:
@@ -211,43 +246,50 @@ def main() -> None:
         info_path.write_text(json.dumps(info, separators=(",", ":")))
 
         arm64_name = "split_config.arm64_v8a.apk"
-        apk_names = [p.name for p in root.glob("*.apk")]
-        if "base.apk" not in apk_names or arm64_name not in apk_names:
-            raise SystemExit("Expected base.apk and arm64 configuration split")
+        apk_names = [
+            "base.apk",
+            "split_config.arm64_v8a.apk",
+            "split_config.ru.apk",
+            "split_config.xxhdpi.apk",
+            "split_gpdeku.apk",
+            "split_gpdeku.config.arm64_v8a.apk",
+        ]
+        if any(not (root / name).is_file() for name in apk_names):
+            raise SystemExit("XAPK does not contain the exact expected six APK splits")
         bridge_bytes = args.bridge.read_bytes()
 
         for name in apk_names:
             src = root / name
             unsigned = tmp / (name + ".unsigned.apk")
+            aligned = tmp / (name + ".aligned.apk")
             rebuilt = tmp / (name + ".rebuilt.apk")
             rebuild_apk(
                 src, unsigned,
                 bridge_bytes if name == arm64_name else None,
                 patch_main_dex=(name == "base.apk"),
             )
-            signed = tmp / (name + ".signed.apk")
+            # Align every split containing native libraries, not just arm64 config.
+            if name == arm64_name or any(
+                entry.filename.startswith("lib/") and entry.filename.endswith(".so")
+                for entry in zipfile.ZipFile(unsigned, "r").infolist()
+            ):
+                align_and_verify_apk(unsigned, aligned)
+            else:
+                shutil.copyfile(unsigned, aligned)
             run([
                 "jarsigner", "-keystore", str(args.keystore),
                 "-storepass:env", "BBR_KEYSTORE_PASSWORD",
                 "-keypass:env", "BBR_KEYSTORE_PASSWORD",
                 "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256",
-                "-signedjar", str(signed), str(unsigned), args.alias,
+                "-signedjar", str(rebuilt), str(aligned), args.alias,
             ])
-            if name == arm64_name:
-                align_and_verify_apk(signed, rebuilt)
-            else:
-                shutil.copyfile(signed, rebuilt)
             run(["jarsigner", "-verify", str(rebuilt)])
+            verify_apk_native_alignment(rebuilt)
             shutil.copyfile(rebuilt, src)
 
-        manifest["total_size"] = sum(p.stat().st_size for p in root.glob("*.apk"))
+        manifest["total_size"] = sum((root / name).stat().st_size for name in apk_names)
         manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
-
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED) as out:
-            for path in sorted(root.iterdir()):
-                if path.is_file():
-                    out.write(path, path.name)
+        write_xapk(root, args.output, apk_names)
     print(f"Built separate test package {TEST_PACKAGE}: {args.output}")
     print("Smoke-test only: the bridge hook is not multiplayer and no second car is created.")
 
