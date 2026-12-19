@@ -64,7 +64,7 @@ The string keys confirmed from the exact addresses embedded in the code include:
 
 The call sites use different virtual offsets depending on the action and branch. The code treats several results as floating-point values, clamps or combines them, and checks other results as boolean-like state. For example, the `Steering` and `DirectSteering` values are combined and clamped before being used later in the Human update. `PowerSlide` and `UseAbility` are queried through separate action/state call paths.
 
-The exact class and vtable behind global slot `0x87C900` have not yet been recovered. Do not assume it is the same object as the controller-slot service at `0x87C8E0`.
+The concrete class behind global slot `0x87C900` has now been identified as `VuInputManagerImpl` from RTTI, vtable, and destructor/global-pointer evidence. Its named-action read/write methods are documented in [input-manager-implementation-2026.12.19.md](input-manager-implementation-2026.12.19.md). The controller-slot service at `0x87C8E0` is separate and remains unidentified.
 
 ### Additional Human-driver state gate — global slot 0x87C108
 
@@ -115,3 +115,6 @@ The `VuCarRemoteControlEffect` name alone is not evidence of a network-player co
 ## Limitations
 
 Static disassembly only. No driver object has been created or modified at runtime. No input has been injected into the game, no second car has been spawned, and no modified APK or playable online race exists yet. The driver-index semantic, the concrete classes behind the service globals, and the write-side input API remain unconfirmed.
+
+
+The concrete action provider identity and its indexed read/write interface are documented in [input-manager-implementation-2026.12.19.md](input-manager-implementation-2026.12.19.md). This adds confirmed write-side methods, but neither a remote slot nor a live injection path has been tested.
