@@ -37,3 +37,6 @@ See [ghost-playback-update-2026.11.02.md](ghost-playback-update-2026.11.02.md) f
 See [car-entity-transform-methods-2026.11.02.md](car-entity-transform-methods-2026.11.02.md) for a promising pair of adjacent VuCarEntity virtual methods that appear to get and set a 0x40-byte transform-like structure. This is currently the strongest lead for moving a remote vehicle, but object creation, safe update timing, and the exact structure layout remain unknown.
 
 See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md) for the confirmed VuRaceGame car-pointer array, the AiCar/SpawnedCar lookup passes, ownership/teardown behavior, and the still-unresolved scene creation/insertion path. The race-game array contains retained live car entities, but the object creation and scene/physics registration steps happen earlier and remain under investigation.
+
+
+See [entity-factory-registration-2026.12.19.md](entity-factory-registration-2026.12.19.md) for the distinction between the native class-name-to-constructor callback registry and the APF EntityFactoryDB short-name aliases. VuCarEntity's allocator is registered, but the generic entity-loader call path and post-construction scene/physics insertion remain unresolved.
