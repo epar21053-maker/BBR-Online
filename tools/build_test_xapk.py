@@ -99,7 +99,8 @@ def patch_axml(blob: bytes) -> bytes:
 
 
 def rebuild_apk(source: pathlib.Path, destination: pathlib.Path,
-                bridge: bytes | None = None) -> None:
+                bridge: bytes | None = None,
+                patch_main_dex: bool = False) -> None:
     with zipfile.ZipFile(source, "r") as zin, zipfile.ZipFile(destination, "w") as zout:
         for old in zin.infolist():
             upper = old.filename.upper()
@@ -110,7 +111,7 @@ def rebuild_apk(source: pathlib.Path, destination: pathlib.Path,
             payload = zin.read(old.filename)
             if old.filename == "AndroidManifest.xml":
                 payload = patch_axml(payload)
-            elif old.filename == "classes2.dex":
+            elif patch_main_dex and old.filename == "classes2.dex":
                 from patch_bbr1_dex_load import patch_dex
                 payload = patch_dex(payload)
             info = zipfile.ZipInfo(old.filename, old.date_time)
@@ -219,7 +220,11 @@ def main() -> None:
             src = root / name
             unsigned = tmp / (name + ".unsigned.apk")
             rebuilt = tmp / (name + ".rebuilt.apk")
-            rebuild_apk(src, unsigned, bridge_bytes if name == arm64_name else None)
+            rebuild_apk(
+                src, unsigned,
+                bridge_bytes if name == arm64_name else None,
+                patch_main_dex=(name == "base.apk"),
+            )
             signed = tmp / (name + ".signed.apk")
             run([
                 "jarsigner", "-keystore", str(args.keystore),
