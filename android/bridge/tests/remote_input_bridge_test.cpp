@@ -78,6 +78,60 @@ void test_native_api_requires_exact_build_and_valid_slot() {
          0x10000000ULL + bbr::kSetButtonActionOffset);
 }
 
+
+void* g_hook_target = nullptr;
+void* g_hook_replacement = nullptr;
+bool g_hook_backend_called = false;
+
+void fake_original_update(void*, float) {}
+
+int fake_hook_success(void* target, void* replacement, void** original) {
+  g_hook_backend_called = true;
+  g_hook_target = target;
+  g_hook_replacement = replacement;
+  if (original == nullptr) return -1;
+  *original = reinterpret_cast<void*>(&fake_original_update);
+  return 0;
+}
+
+int fake_hook_failure(void*, void*, void**) {
+  g_hook_backend_called = true;
+  return -1;
+}
+
+void test_hook_install_checks_build_and_target_address() {
+  constexpr std::uintptr_t kBase = 0x71000000ULL;
+  g_hook_target = nullptr;
+  g_hook_replacement = nullptr;
+  g_hook_backend_called = false;
+
+  assert(!bbr_install_input_update_hook(
+      kBase, "wrong-build", 1, fake_hook_success));
+  assert(!g_hook_backend_called);
+
+  assert(!bbr_install_input_update_hook(
+      kBase, bbr::kTargetBuildId, 8, fake_hook_success));
+  assert(!g_hook_backend_called);
+
+  assert(!bbr_install_input_update_hook(
+      kBase, bbr::kTargetBuildId, 1, nullptr));
+  assert(!g_hook_backend_called);
+
+  assert(bbr_install_input_update_hook(
+      kBase, bbr::kTargetBuildId, 1, fake_hook_success));
+  assert(g_hook_backend_called);
+  assert(reinterpret_cast<std::uintptr_t>(g_hook_target) ==
+         kBase + bbr::kInputManagerUpdateOffset);
+  assert(g_hook_replacement != nullptr);
+}
+
+void test_hook_backend_failure_is_reported() {
+  g_hook_backend_called = false;
+  assert(!bbr_install_input_update_hook(
+      0x72000000ULL, bbr::kTargetBuildId, 2, fake_hook_failure));
+  assert(g_hook_backend_called);
+}
+
 void test_apply_uses_game_action_names_and_relatches_buttons() {
   g_calls.clear();
   bbr::NativeInputApi api;
@@ -118,6 +172,8 @@ int main() {
   test_buffer_round_trip_and_timeout();
   test_invalid_values_are_rejected();
   test_native_api_requires_exact_build_and_valid_slot();
+  test_hook_install_checks_build_and_target_address();
+  test_hook_backend_failure_is_reported();
   test_apply_uses_game_action_names_and_relatches_buttons();
   return 0;
 }
