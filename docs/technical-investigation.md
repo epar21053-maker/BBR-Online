@@ -51,3 +51,6 @@ See [driver-controller-runtime-2026.12.19.md](driver-controller-runtime-2026.12.
 
 
 The corrected [driver/controller runtime report](driver-controller-runtime-2026.12.19.md) now records the separate controller-slot and named-action providers used by `VuHumanDriver`. Exact action keys include `Brake`, `Steering`, `DirectSteering`, `PowerUp`, `Throttle`, `PowerSlide`, and `UseAbility`. The service write-side and concrete provider classes are still unresolved; no remote input has been injected.
+
+
+See [VuInputManagerImpl action reads and writes](input-manager-implementation-2026.12.19.md) for the concrete class behind the Human driver's named-action provider, its per-controller storage layout, the exact action names used by HumanDriver, and confirmed write-side methods. This is a candidate network-input seam; slot provisioning and live injection remain unverified.
