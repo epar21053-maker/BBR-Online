@@ -4,10 +4,44 @@
 #include <android/log.h>
 
 #include <chrono>
+#include <dlfcn.h>
 
 namespace {
 constexpr char kLogTag[] = "BBROnlineBridge";
 constexpr std::int32_t kRemoteControllerIndex = 1;
+void* g_fmod_library_handle = nullptr;
+
+bool initialize_fmod_jni(JavaVM* vm) noexcept {
+  // libmain.so declares libfmod.so as DT_NEEDED, so it should already be
+  // mapped after SDLActivity.onCreate() has loaded the main game library.
+  g_fmod_library_handle = dlopen("libfmod.so", RTLD_NOW | RTLD_NOLOAD);
+  if (g_fmod_library_handle == nullptr) {
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                        "libfmod.so is not already loaded: %s", dlerror());
+    return false;
+  }
+
+  using FmodJniOnLoad = jint (*)(JavaVM*, void*);
+  auto fmod_on_load = reinterpret_cast<FmodJniOnLoad>(
+      dlsym(g_fmod_library_handle, "JNI_OnLoad"));
+  if (fmod_on_load == nullptr) {
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                        "libfmod.so has no exported JNI_OnLoad: %s", dlerror());
+    return false;
+  }
+
+  const jint version = fmod_on_load(vm, nullptr);
+  if (version != JNI_VERSION_1_6 && version != JNI_VERSION_1_4 &&
+      version != JNI_VERSION_1_2) {
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                        "FMOD JNI_OnLoad rejected VM, returned 0x%x", version);
+    return false;
+  }
+
+  __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                      "Forwarded JNI_OnLoad to already-loaded libfmod.so");
+  return true;
+}
 
 std::uint64_t jni_monotonic_now_ns() noexcept {
   const auto now = std::chrono::steady_clock::now().time_since_epoch();
@@ -24,6 +58,10 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
       env == nullptr) {
     return JNI_ERR;
   }
+
+  // The DEX startup patch reuses the original System.loadLibrary("fmod")
+  // call to load this bridge. Preserve FMOD's JNI registrations explicitly.
+  if (!initialize_fmod_jni(vm)) return JNI_ERR;
 
   const bool installed =
       bbr_install_loaded_dobby_input_hook(kRemoteControllerIndex);
