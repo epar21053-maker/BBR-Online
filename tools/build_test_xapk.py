@@ -177,7 +177,7 @@ def verify_apk_native_alignment(apk_path: pathlib.Path) -> int:
                 continue
             stream.seek(item.header_offset)
             header = stream.read(30)
-            if len(header) != 30 or header[:4] != b"PK\\x03\\x04":
+            if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034B50:
                 raise ValueError(f"invalid local ZIP header for {item.filename}")
             name_len, extra_len = struct.unpack_from("<HH", header, 26)
             data_offset = item.header_offset + 30 + name_len + extra_len
@@ -192,11 +192,9 @@ def verify_apk_native_alignment(apk_path: pathlib.Path) -> int:
 def write_xapk(root: pathlib.Path, output: pathlib.Path, apk_names: list[str]) -> None:
     """Write only the six declared APK splits and the three XAPK metadata files."""
     allowed = set(apk_names) | {"manifest.json", "info.json", "icon.png"}
-    actual_apks = {p.name for p in root.glob("*.apk")}
-    if actual_apks != set(apk_names):
-        missing = sorted(set(apk_names) - actual_apks)
-        extra = sorted(actual_apks - set(apk_names))
-        raise ValueError(f"unexpected APK split set; missing={missing}, extra={extra}")
+    missing_apks = sorted(name for name in apk_names if not (root / name).is_file())
+    if missing_apks:
+        raise ValueError(f"missing required APK splits: {missing_apks}")
     missing_metadata = sorted(name for name in ("manifest.json", "info.json", "icon.png")
                               if not (root / name).is_file())
     if missing_metadata:
