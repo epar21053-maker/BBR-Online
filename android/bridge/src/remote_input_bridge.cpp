@@ -148,6 +148,7 @@ namespace {
 bbr::RemoteInputBuffer g_remote_input;
 bbr::NativeInputApi g_native_api;
 std::atomic<bool> g_native_api_ready{false};
+std::atomic<bool> g_hook_installed{false};
 std::atomic<bbr::InputUpdateFn> g_original_input_update{nullptr};
 
 std::uint64_t monotonic_now_ns() noexcept {
@@ -211,7 +212,12 @@ extern "C" bool bbr_install_input_update_hook(
   g_original_input_update.store(
       reinterpret_cast<bbr::InputUpdateFn>(original), std::memory_order_release);
   g_native_api_ready.store(true, std::memory_order_release);
+  g_hook_installed.store(true, std::memory_order_release);
   return true;
+}
+
+extern "C" bool bbr_is_input_hook_installed() noexcept {
+  return g_hook_installed.load(std::memory_order_acquire);
 }
 
 extern "C" void bbr_before_input_manager_update(
