@@ -87,6 +87,29 @@ test("two clients can create a room and exchange validated race messages", async
   assert.equal(state.playerId, created.playerId);
   assert.deepEqual(state.state, { x: 1, y: 2, z: 3, rotation: 90, speed: 42 });
 
+  const inputActions = {
+    Steering: 0.35,
+    DirectSteering: -0.1,
+    Throttle: 0.8,
+    Brake: 0,
+    PowerUp: 0.5,
+    PowerSlide: false,
+    UseAbility: true
+  };
+  const inputWait = waitMessage(b, m => m.type === "input_state");
+  a.send(JSON.stringify({ type: "input_state", actions: inputActions }));
+  const input = await inputWait;
+  assert.equal(input.playerId, created.playerId);
+  assert.deepEqual(input.actions, inputActions);
+
+  const invalidInputWait = waitMessage(a, m => m.type === "error" && m.code === "INVALID_INPUT");
+  a.send(JSON.stringify({ type: "input_state", actions: { Steering: 1.5 } }));
+  await invalidInputWait;
+
+  const unknownInputWait = waitMessage(a, m => m.type === "error" && m.code === "INVALID_INPUT");
+  a.send(JSON.stringify({ type: "input_state", actions: { Nitro: 1 } }));
+  await unknownInputWait;
+
   const eventWait = waitMessage(b, m => m.type === "race_event");
   a.send(JSON.stringify({ type: "race_event", event: { kind: "checkpoint", value: "cp-1" } }));
   const event = await eventWait;
