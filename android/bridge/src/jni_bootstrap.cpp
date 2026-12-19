@@ -33,3 +33,31 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
   // A later explicit bootstrap call will be needed in that case.
   return JNI_VERSION_1_6;
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_vectorunit_purple_googleplay_MainActivity_nativePublishRemoteInput(
+    JNIEnv*, jclass,
+    jfloat steering,
+    jfloat direct_steering,
+    jfloat throttle,
+    jfloat brake,
+    jfloat power_up,
+    jboolean power_slide,
+    jboolean use_ability) {
+  bbr::RemoteInputSnapshot snapshot;
+  snapshot.steering = steering;
+  snapshot.direct_steering = direct_steering;
+  snapshot.throttle = throttle;
+  snapshot.brake = brake;
+  snapshot.power_up = power_up;
+  snapshot.power_slide = power_slide == JNI_TRUE;
+  snapshot.use_ability = use_ability == JNI_TRUE;
+  return bbr_publish_remote_input(snapshot,
+                                  monotonic_now_ns()) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_vectorunit_purple_googleplay_MainActivity_nativeIsInputHookInstalled(
+    JNIEnv*, jclass) {
+  return bbr_is_input_hook_installed() ? JNI_TRUE : JNI_FALSE;
+}
