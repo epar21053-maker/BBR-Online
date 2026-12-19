@@ -54,3 +54,6 @@ The corrected [driver/controller runtime report](driver-controller-runtime-2026.
 
 
 See [VuInputManagerImpl action reads and writes](input-manager-implementation-2026.12.19.md) for the concrete class behind the Human driver's named-action provider, its per-controller storage layout, the exact action names used by HumanDriver, and confirmed write-side methods. This is a candidate network-input seam; slot provisioning and live injection remain unverified.
+
+
+See [input-manager frame queue and SDL slots](input-manager-frame-queue-and-sdl-slots-2026.12.19.md) for the confirmed eight physical SDL gamepad slots, the per-frame additive float accumulator, and one-update button latch. This rules out treating index 1 as a ready-made remote player, while identifying a potential game-thread input seam that still requires runtime timing verification.
