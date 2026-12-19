@@ -45,3 +45,6 @@ See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md)
 See [entity-factory-registration-2026.12.19.md](entity-factory-registration-2026.12.19.md) for the distinction between the VuEntityFactory's native class-name-to-constructor callback table and the APF EntityFactoryDB alias layer.
 
 See [car-factory-and-driver-init-2026.12.19.md](car-factory-and-driver-init-2026.12.19.md) for constructor allocation details and the AI-versus-Human controller initialization path.
+
+
+See [driver-controller-runtime-2026.12.19.md](driver-controller-runtime-2026.12.19.md) for the VuAiDriver active transform/update path, the VuHumanDriver input-service polling path, and the unresolved per-controller input seam needed for a remote player. No network-backed driver or externally injected control has been implemented.
