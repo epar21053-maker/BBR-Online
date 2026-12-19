@@ -9,6 +9,8 @@ This directory contains a host-testable C++ core for feeding validated remote co
 - A 200 ms stale-input timeout which returns neutral input and releases held buttons on the next update.
 - Resolution of the two verified internal input methods only when the supplied ELF build ID matches the inspected build.
 - Application of the five float actions and two one-update button latches through the existing `VuInputManagerImpl` methods.
+- A generic pre-update detour wrapper that preserves the original manager-update call and its `deltaTime`.
+- An optional Dobby backend adapter, fetched from a fixed upstream commit when `BBR_WITH_DOBBY=ON`.
 
 ## Target build and offsets
 
@@ -23,13 +25,15 @@ The runtime module base must be obtained after the shared library is loaded. The
 ## Build and test on a host
 
 ```sh
-cmake -S android/bridge -B build/bbr-bridge -DBBR_BUILD_TESTS=ON
+cmake -S android/bridge -B build/bbr-bridge -DBBR_BUILD_TESTS=ON -DBBR_WITH_DOBBY=ON
 cmake --build build/bbr-bridge --parallel
 ctest --test-dir build/bbr-bridge --output-on-failure
 ```
 
-## Important: not a game hook or APK yet
+## Hook status and remaining integration
 
-The function `bbr_before_input_manager_update` is the pre-update adapter that an AArch64 hook must call before forwarding to the original `0x515C40` function. This repository does **not** yet install that hook, locate/verify the live `libmain.so` mapping, load the bridge into the game process, spawn the second `VuCarEntity`, or package/sign a modified APK.
+With `BBR_WITH_DOBBY=ON`, `bbr_install_dobby_input_hook` uses the pinned Dobby backend to install a detour at the target update address. The generic hook path and Dobby adapter are host-compiled and tested in CI. The hook has **not** been installed in a running BBR1 process.
+
+The current repository still does **not** locate and verify the live `libmain.so` mapping on Android, load this library into the game process, prove that the manager pointer/ABI match at runtime, spawn the second `VuCarEntity`, or package/sign a modified APK. Call the installer during early game startup before the input manager update can run; this avoids the small installation window before the original trampoline is published.
 
 The bridge function must be called on the game's update thread. The WebSocket/network thread should only publish complete snapshots through `bbr_publish_remote_input`. A partial WebSocket action map must be merged by the Android client into a complete snapshot before publishing.
