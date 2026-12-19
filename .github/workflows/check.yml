@@ -57,10 +57,20 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
       - name: Build Android shared library
         run: cmake --build build/bbr-android --parallel
-      - name: Verify Android ELF
+      - name: Verify Android ELF and JNI exports
         run: |
           file build/bbr-android/libfmob.so
           readelf -h build/bbr-android/libfmob.so
+          symbols="$(readelf --dyn-syms --wide build/bbr-android/libfmob.so)"
+          for symbol in \
+            JNI_OnLoad \
+            Java_com_vectorunit_purple_googleplay_MainActivity_nativePublishRemoteInput \
+            Java_com_vectorunit_purple_googleplay_MainActivity_nativeIsInputHookInstalled; do
+            if ! printf '%s\\n' "$symbols" | grep -Fq "$symbol"; then
+              echo "Missing required exported symbol: $symbol" >&2
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: bbr-remote-input-arm64
