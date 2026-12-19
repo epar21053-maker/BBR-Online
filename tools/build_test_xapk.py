@@ -150,7 +150,7 @@ def align_and_verify_apk(source: pathlib.Path, destination: pathlib.Path) -> Non
             info.internal_attr = old.internal_attr
             info.external_attr = old.external_attr
             info.create_system = old.create_system
-            if old.filename == BRIDGE_ENTRY:
+            if old.filename.startswith("lib/") and old.filename.endswith(".so"):
                 info.compress_type = zipfile.ZIP_STORED
                 current = zout.fp.tell()
                 name_bytes = old.filename.encode("utf-8")
@@ -232,6 +232,9 @@ def main() -> None:
                 shutil.copyfile(signed, rebuilt)
             run(["jarsigner", "-verify", str(rebuilt)])
             shutil.copyfile(rebuilt, src)
+
+        manifest["total_size"] = sum(p.stat().st_size for p in root.glob("*.apk"))
+        manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
 
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED) as out:
