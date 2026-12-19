@@ -21,7 +21,7 @@ System.loadLibrary("fmod");
 System.loadLibrary("fmodstudio");
 ```
 
-It executes after the superclass `SDLActivity.onCreate`, which loads SDL and `libmain.so`. The least invasive DEX change is to change only the string loaded by the first call from `fmod` to `bbr_remote_input`. The invoke instruction itself can remain unchanged; this avoids growing the method body or moving its exception/debug ranges.
+It executes after the superclass `SDLActivity.onCreate`, which loads SDL and `libmain.so`. The least invasive DEX change is to change only the string loaded by the first call from `fmod` to `fmob`. Both strings are four ASCII bytes. A checked-in patcher updates the existing string-data bytes in place, verifies the DEX UTF-16 string ordering, and recalculates the SHA-1 signature and Adler-32 checksum. The invoke instruction and every DEX offset remain unchanged. The native library is correspondingly named `libfmob.so`.
 
 Because `libmain.so` already has `DT_NEEDED: libfmod.so`, FMOD is mapped before this Java call. Its `libfmod.so` exports `JNI_OnLoad`. The bridge now obtains the already-loaded FMOD handle using `dlopen("libfmod.so", RTLD_NOW | RTLD_NOLOAD)`, resolves its `JNI_OnLoad`, and forwards the same `JavaVM*` before attempting the BBR input hook. The later `fmodstudio` load call remains unchanged.
 
@@ -35,7 +35,7 @@ The intended runtime order is:
 4. The bridge verifies the loaded game's GNU Build ID and attempts the Dobby detour at `libmain.so + 0x515C40`.
 5. The original `System.loadLibrary("fmodstudio")` call executes as before.
 
-The exact DEX edit has been validated structurally with a local parser, but no rebuilt APK has been installed or launched on a device.
+The exact DEX string edit has been tested against the supplied `classes2.dex` locally: `fmod` becomes `fmob`, the DEX size and all offsets remain unchanged, and both DEX integrity fields are recalculated. Automated unit tests for the patcher are being added to CI. No rebuilt APK has been installed or launched on a device.
 
 ## Native method declarations required on MainActivity
 
@@ -77,8 +77,9 @@ The native shared library was built with Android NDK r27d for `arm64-v8a` / Andr
 
 - CI run: [50466429055](https://github.com/epar21053-maker/BBR-Online/actions/runs/50466429055)
 - Artifact: `bbr-remote-input-arm64`
-- ELF Build ID: `19339384c04834b35f2f6df3132fa6dd0d884922`
-- SHA-256: `efefb889271bcbc307b49e29185bcf85a2e6d3de5f59c08412c2a42d07961bb3`
+- Library: `libfmob.so`
+- ELF Build ID: `3dc27daecbab0a7e6de688a7221aa52cfefffe94`
+- SHA-256: `910d80c3fdad311104d57edf6f82def23e112df4dd1c5a8aeed816d52a47ebaf`
 - Includes JNI forwarding to FMOD's exported `JNI_OnLoad`, plus Java-native exports for publishing an input snapshot and checking hook status.
 - Target BBR1 `libmain.so` Build ID: `227943f23e818c588b4f626bc2eeb84e`
 
