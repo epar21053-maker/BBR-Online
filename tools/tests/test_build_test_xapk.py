@@ -124,17 +124,22 @@ class XapkPackagingTests(unittest.TestCase):
                 self.assertEqual(set(archive.namelist()),
                                  set(names) | {"manifest.json", "info.json", "icon.png"})
 
-    def test_xapk_writer_rejects_unexpected_apk_splits(self):
+    def test_xapk_writer_ignores_unexpected_and_temporary_files(self):
         import tempfile
+        import zipfile
 
         names = ["base.apk", "split_config.arm64_v8a.apk"]
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             for name in names + ["manifest.json", "info.json", "icon.png"]:
                 (root / name).write_bytes(b"x")
-            (root / "unexpected.apk").write_bytes(b"x")
-            with self.assertRaises(ValueError):
-                PACKAGER.write_xapk(root, root / "out.xapk", names)
+            (root / "base.apk.resigned.apk").write_bytes(b"temporary")
+            (root / "unexpected.apk").write_bytes(b"temporary")
+            output = root / "out.xapk"
+            PACKAGER.write_xapk(root, output, names)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(set(archive.namelist()),
+                                 set(names) | {"manifest.json", "info.json", "icon.png"})
 
 
 if __name__ == "__main__":
