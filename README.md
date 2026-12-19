@@ -13,13 +13,14 @@ Allow two Android players, each running their own copy of BBR1, to join the same
 - `server/` — WebSocket room server, validated input-action relay and protocol.
 - `docs/` — compatibility investigation, APF extraction path and integration plan.
   - [APF extraction research](docs/apf-extraction-path.md)
-- `android/bridge/` — host-testable C++ remote-input adapter core; the game hook and APK loader are not implemented yet.
+- `android/bridge/` — host-testable C++ remote-input adapter and Android `libfmob.so` bridge.
+- `tools/patch_bbr1_dex_load.py` — layout-preserving patcher for the target MainActivity DEX library-load string.
 
 ## Milestones
 
 1. Room transport: create rooms and join by code. (Implemented; CI-tested.)
 2. Input relay: exchange validated BBR1 named actions (`Steering`, `DirectSteering`, `Throttle`, `Brake`, `PowerUp`, `PowerSlide`, `UseAbility`). (Implemented; CI-tested.)
-3. Native integration: host tests and Android `arm64-v8a` bridge artifact pass CI; JNI bootstrap verifies the loaded game build and attempts the input hook. The exact MainActivity insertion point is documented; APK/split patching, a second HumanDriver spawn, and device testing remain open.
+3. Native integration: host tests, DEX patcher tests and Android `arm64-v8a` bridge artifact pass CI. The patcher can replace the original four-byte DEX load string with `fmob` without changing DEX layout. Rebuilding/signing the split package, device validation and second-car spawning remain open.
 4. Gameplay synchronization: race start, movement, items, checkpoints, collisions and finish.
 5. Android packaging, signing and two-device testing.
 
