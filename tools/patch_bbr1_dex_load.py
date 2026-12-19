@@ -67,8 +67,16 @@ def patch_dex(source: bytes) -> bytes:
 
     index, content_off = target_offsets[0]
     strings[index] = NEW
-    if any(strings[i] > strings[i + 1] for i in range(len(strings) - 1)):
-        raise ValueError("replacement would violate DEX string_ids sort order")
+    def utf16_sort_key(value: bytes) -> bytes:
+        # DEX strings use Modified UTF-8 but are ordered by UTF-16 code units.
+        standard_utf8 = value.replace(b"\\xC0\\x80", b"\\x00")
+        return standard_utf8.decode("utf-8", "surrogatepass").encode(
+            "utf-16-be", "surrogatepass"
+        )
+
+    if any(utf16_sort_key(strings[i]) > utf16_sort_key(strings[i + 1])
+           for i in range(len(strings) - 1)):
+        raise ValueError("replacement would violate DEX UTF-16 string_ids sort order")
 
     data[content_off:content_off + len(OLD)] = NEW
     data[12:32] = hashlib.sha1(data[32:]).digest()
