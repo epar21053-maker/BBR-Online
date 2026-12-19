@@ -57,7 +57,7 @@ jobs:
       - name: Verify Android ELF
         run: |
           file build/bbr-android/libbbr_remote_input.so
-          llvm-readelf -h build/bbr-android/libbbr_remote_input.so
+          readelf -h build/bbr-android/libbbr_remote_input.so
       - uses: actions/upload-artifact@v4
         with:
           name: bbr-remote-input-arm64
