@@ -8,14 +8,14 @@
 - ABI: `arm64-v8a`
 - Supplied filename: `com.vectorunit.purple.googleplay-220_arm64-v8a.xapk`
 
-These details still need confirmation from the actual package metadata. The XAPK is intentionally not stored in this repository.
+These details were confirmed against the supplied package metadata. The XAPK is intentionally not stored in this repository.
 
 ## Investigation checklist
 
 1. Enumerate APK/split contents and verify package, version, signatures and ABI. (Package/version/ABI confirmed; signing certificate comparison remains pending.)
 2. Identify engine/runtime and native libraries.
 3. Verify whether the nearby-connection and split-screen symbols mentioned in preliminary discussion exist in this exact build.
-4. Locate race lifecycle and vehicle-state representation. (FollowLeader recording assets, native resource loading, and the normal car-creation/runtime-registration path have now been found; the recording payload schema and all manager semantics remain unknown.)
+4. Locate race lifecycle and vehicle-state representation. (FollowLeader recording assets, native resource loading, normal car creation/runtime registration, and the QuickRace start-grid transform path have now been found; the recording payload schema and all manager semantics remain unknown.)
 5. Determine whether existing nearby transport can be bridged to an internet relay.
 6. Establish reversible testing that leaves the original installation intact.
 
@@ -36,9 +36,11 @@ See [ghost-playback-update-2026.11.02.md](ghost-playback-update-2026.11.02.md) f
 
 See [car-entity-transform-methods-2026.11.02.md](car-entity-transform-methods-2026.11.02.md) for the VuCarEntity transform getter/setter candidates. The 0x40-byte matrix convention and safe per-frame update timing remain unverified.
 
-See [racegame-car-creation-registration-2026.12.19.md](racegame-car-creation-registration-2026.12.19.md) for the now-traced path from the VuEntityFactory singleton and the VuCarEntity constructor callback through role-specific OnCreate, component/runtime-manager registration, and the VuRaceGame car array. This identifies the best current route for a second car, while leaving the exact manager class semantics, starting-grid pose assignment, remote-controller integration, and live runtime testing open.
+See [racegame-car-creation-registration-2026.12.19.md](racegame-car-creation-registration-2026.12.19.md) for the traced path from the VuEntityFactory singleton and the VuCarEntity constructor callback through role-specific OnCreate and runtime-manager registration.
 
-See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md) for the retained VuRaceGame car-pointer array and the normal setup flow that fills it with newly created, initialized car entities.
+See [quickrace-start-grid-transform-path-2026.12.19.md](quickrace-start-grid-transform-path-2026.12.19.md) for the connection between the BeachA StartingGrid asset, VuGridPositionEntity manager registration, and the VuQuickRaceGame method that pairs the ordered grid positions with car entities and applies each start transform. The serialized position units and the manager's exact source-level class remain unknown.
+
+See [racegame-car-lifecycle-2026.12.19.md](racegame-car-lifecycle-2026.12.19.md) for the retained VuRaceGame car-pointer array and the normal setup flow that fills it with newly created, initialized, and positioned car entities.
 
 See [entity-factory-registration-2026.12.19.md](entity-factory-registration-2026.12.19.md) for the distinction between the VuEntityFactory's native class-name-to-constructor callback table and the APF EntityFactoryDB alias layer.
 
