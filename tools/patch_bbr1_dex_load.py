@@ -40,7 +40,7 @@ def decode_string_data(data: bytearray, offset: int) -> tuple[bytes, int]:
     raw = bytes(data[cursor:end])
     # The declared UTF-16 length can differ from the MUTF-8 byte length.
     # Preserve the raw bytes; the target itself is checked against ASCII below.
-    return raw, end + 1
+    return raw, cursor
 
 
 def patch_dex(source: bytes) -> bytes:
