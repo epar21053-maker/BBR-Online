@@ -60,7 +60,7 @@ Java_com_vectorunit_purple_googleplay_MainActivity_nativePublishRemoteInput(
   snapshot.power_up = power_up;
   snapshot.power_slide = power_slide == JNI_TRUE;
   snapshot.use_ability = use_ability == JNI_TRUE;
-  return bbr_publish_remote_input(snapshot,
+  return bbr_publish_remote_input(&snapshot,
                                   jni_monotonic_now_ns()) ? JNI_TRUE : JNI_FALSE;
 }
 
