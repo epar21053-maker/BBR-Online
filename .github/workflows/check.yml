@@ -1,4 +1,4 @@
-name: Check server
+name: Check server and native bridge
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "android/bridge/**"
       - ".github/workflows/check.yml"
 
 jobs:
