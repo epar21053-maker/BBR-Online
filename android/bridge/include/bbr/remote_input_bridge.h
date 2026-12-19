@@ -54,6 +54,11 @@ using SetButtonActionFn = void (*)(void* manager, std::int32_t controller_index,
 using HookBackendFn = int (*)(void* target, void* replacement, void** original);
 using InputUpdateFn = void (*)(void* manager, float delta_time);
 
+struct LoadedGameModuleInfo {
+  std::uintptr_t load_bias = 0;
+  char build_id[65]{};
+};
+
 struct NativeInputApi {
   AddFloatActionFn add_float_action = nullptr;
   SetButtonActionFn set_button_action = nullptr;
@@ -74,6 +79,15 @@ bool resolve_native_input_api(std::uintptr_t module_base,
                               const char* build_id,
                               std::int32_t remote_controller_index,
                               NativeInputApi& out) noexcept;
+
+// Parses a PT_NOTE payload and extracts NT_GNU_BUILD_ID as lowercase hex.
+bool parse_gnu_build_id_note(const void* note_data,
+                             std::size_t note_size,
+                             char* out,
+                             std::size_t out_size) noexcept;
+
+// Finds a currently loaded module whose basename is libmain.so.
+bool find_loaded_bbr1_module(LoadedGameModuleInfo& out) noexcept;
 
 // Applies one full remote snapshot. Call only from the game-thread hook,
 // immediately before the original VuInputManagerImpl update routine.
@@ -107,11 +121,17 @@ bool bbr_install_input_update_hook(std::uintptr_t module_base,
                                    std::int32_t remote_controller_index,
                                    bbr::HookBackendFn install_hook) noexcept;
 
+// Finds libmain.so, verifies its GNU Build ID and installs the supplied hook.
+bool bbr_install_loaded_game_hook(std::int32_t remote_controller_index,
+                                  bbr::HookBackendFn install_hook) noexcept;
+
 #if defined(BBR_WITH_DOBBY)
 // Available only when CMake option BBR_WITH_DOBBY is enabled.
 bool bbr_install_dobby_input_hook(std::uintptr_t module_base,
                                   const char* build_id,
                                   std::int32_t remote_controller_index) noexcept;
+bool bbr_install_loaded_dobby_input_hook(
+    std::int32_t remote_controller_index) noexcept;
 #endif
 
 }
