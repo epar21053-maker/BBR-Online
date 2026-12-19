@@ -54,19 +54,19 @@ bool RemoteInputBuffer::publish(const RemoteInputSnapshot& snapshot,
   if (!valid(snapshot) || received_at_ns == 0) return false;
 
   std::lock_guard<std::mutex> lock(writer_mutex_);
-  const auto current = sequence_.load(std::memory_order_relaxed);
-  sequence_.store(current + 1, std::memory_order_release);  // odd = write active
+  const auto current = sequence_.load(std::memory_order_seq_cst);
+  sequence_.store(current + 1, std::memory_order_seq_cst);  // odd = write active
 
-  steering_.store(float_bits(snapshot.steering), std::memory_order_relaxed);
-  direct_steering_.store(float_bits(snapshot.direct_steering), std::memory_order_relaxed);
-  throttle_.store(float_bits(snapshot.throttle), std::memory_order_relaxed);
-  brake_.store(float_bits(snapshot.brake), std::memory_order_relaxed);
-  power_up_.store(float_bits(snapshot.power_up), std::memory_order_relaxed);
-  power_slide_.store(snapshot.power_slide ? 1 : 0, std::memory_order_relaxed);
-  use_ability_.store(snapshot.use_ability ? 1 : 0, std::memory_order_relaxed);
-  received_at_ns_.store(received_at_ns, std::memory_order_relaxed);
+  steering_.store(float_bits(snapshot.steering), std::memory_order_seq_cst);
+  direct_steering_.store(float_bits(snapshot.direct_steering), std::memory_order_seq_cst);
+  throttle_.store(float_bits(snapshot.throttle), std::memory_order_seq_cst);
+  brake_.store(float_bits(snapshot.brake), std::memory_order_seq_cst);
+  power_up_.store(float_bits(snapshot.power_up), std::memory_order_seq_cst);
+  power_slide_.store(snapshot.power_slide ? 1 : 0, std::memory_order_seq_cst);
+  use_ability_.store(snapshot.use_ability ? 1 : 0, std::memory_order_seq_cst);
+  received_at_ns_.store(received_at_ns, std::memory_order_seq_cst);
 
-  sequence_.store(current + 2, std::memory_order_release);  // even = stable
+  sequence_.store(current + 2, std::memory_order_seq_cst);  // even = stable
   return true;
 }
 
@@ -75,21 +75,21 @@ bool RemoteInputBuffer::read_fresh(std::uint64_t now_ns,
                                    RemoteInputSnapshot& out) const noexcept {
   out = {};
   for (int attempt = 0; attempt < 8; ++attempt) {
-    const auto before = sequence_.load(std::memory_order_acquire);
+    const auto before = sequence_.load(std::memory_order_seq_cst);
     if ((before & 1U) != 0U) continue;
     if (before == 0) return false;
 
     RemoteInputSnapshot candidate;
-    candidate.steering = bits_float(steering_.load(std::memory_order_relaxed));
-    candidate.direct_steering = bits_float(direct_steering_.load(std::memory_order_relaxed));
-    candidate.throttle = bits_float(throttle_.load(std::memory_order_relaxed));
-    candidate.brake = bits_float(brake_.load(std::memory_order_relaxed));
-    candidate.power_up = bits_float(power_up_.load(std::memory_order_relaxed));
-    candidate.power_slide = power_slide_.load(std::memory_order_relaxed) != 0;
-    candidate.use_ability = use_ability_.load(std::memory_order_relaxed) != 0;
-    const auto received = received_at_ns_.load(std::memory_order_relaxed);
+    candidate.steering = bits_float(steering_.load(std::memory_order_seq_cst));
+    candidate.direct_steering = bits_float(direct_steering_.load(std::memory_order_seq_cst));
+    candidate.throttle = bits_float(throttle_.load(std::memory_order_seq_cst));
+    candidate.brake = bits_float(brake_.load(std::memory_order_seq_cst));
+    candidate.power_up = bits_float(power_up_.load(std::memory_order_seq_cst));
+    candidate.power_slide = power_slide_.load(std::memory_order_seq_cst) != 0;
+    candidate.use_ability = use_ability_.load(std::memory_order_seq_cst) != 0;
+    const auto received = received_at_ns_.load(std::memory_order_seq_cst);
 
-    const auto after = sequence_.load(std::memory_order_acquire);
+    const auto after = sequence_.load(std::memory_order_seq_cst);
     if (before != after || (after & 1U) != 0U) continue;
 
     if (received == 0 || now_ns < received || now_ns - received > max_age_ns) {
@@ -163,18 +163,18 @@ extern "C" bool bbr_configure_native_input(
   bbr::NativeInputApi api;
   if (!bbr::resolve_native_input_api(module_base, build_id,
                                      remote_controller_index, api)) {
-    g_native_api_ready.store(false, std::memory_order_release);
+    g_native_api_ready.store(false, std::memory_order_seq_cst);
     return false;
   }
   g_native_api = api;
-  g_native_api_ready.store(true, std::memory_order_release);
+  g_native_api_ready.store(true, std::memory_order_seq_cst);
   return true;
 }
 
 extern "C" void bbr_before_input_manager_update(
     void* manager,
     std::uint64_t now_ns) noexcept {
-  if (!g_native_api_ready.load(std::memory_order_acquire) || manager == nullptr) {
+  if (!g_native_api_ready.load(std::memory_order_seq_cst) || manager == nullptr) {
     return;
   }
 
