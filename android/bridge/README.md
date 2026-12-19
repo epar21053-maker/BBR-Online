@@ -13,6 +13,7 @@ This directory contains a host-testable C++ core for feeding validated remote co
 - An optional Dobby backend adapter, fetched from a fixed upstream commit (0932d69) when `BBR_WITH_DOBBY=ON`.
 - An Android `arm64-v8a` CI build that uploads `libbbr_remote_input.so` as a workflow artifact.
 - An Android-only `JNI_OnLoad` bootstrap that attempts automatic hook installation on bridge load and logs the result to logcat.
+- A compatibility forwarder that calls the exported `JNI_OnLoad` of the already-loaded `libfmod.so`, because the minimal DEX patch reuses the game's original first `System.loadLibrary("fmod")` call to load the bridge. This has compiled in CI but has not been runtime-tested in BBR1.
 
 ## Target build and offsets
 
@@ -21,6 +22,8 @@ This directory contains a host-testable C++ core for feeding validated remote co
 - Latch named button action: `libmain.so + 0x516A60`
 - Intended pre-update hook point: `libmain.so + 0x515C40`
 - Default remote controller index for the first local experiment: `1`
+- Latest bridge ELF Build ID: `19339384c04834b35f2f6df3132fa6dd0d884922`
+- Latest bridge SHA-256: `efefb889271bcbc307b49e29185bcf85a2e6d3de5f59c08412c2a42d07961bb3`
 
 The runtime module base must be obtained after the shared library is loaded. The file offset alone is not a callable address.
 
@@ -36,7 +39,7 @@ ctest --test-dir build/bbr-bridge --output-on-failure
 
 With `BBR_WITH_DOBBY=ON`, `bbr_install_dobby_input_hook` uses the pinned Dobby backend to install a detour at the target update address. `bbr_install_loaded_dobby_input_hook` first finds a loaded `libmain.so`, extracts its GNU Build ID, and refuses the hook unless it matches the inspected target. The Android arm64 CI job produces `libbbr_remote_input.so` as an artifact. The hook has **not** been installed in a running BBR1 process.
 
-The bridge now locates and verifies a live `libmain.so` mapping by ELF Build ID, and its Android `JNI_OnLoad` attempts to install the Dobby hook for remote controller index 1. However, the current repository still does **not** cause BBR1 to load this library: the original Java/SDL startup path has not yet been patched. The hook has not been observed in a running game, the manager pointer/ABI has not been runtime-validated, the second `VuCarEntity` has not been spawned, and no modified APK has been packaged/signed. Call the installer during early game startup before the input manager update can run; this avoids the small installation window before the original trampoline is published.
+The bridge now locates and verifies a live `libmain.so` mapping by ELF Build ID, forwards FMOD's JNI startup, and attempts to install the Dobby hook for remote controller index 1. The proposed minimal DEX edit reuses the existing first `System.loadLibrary("fmod")` call and changes only its string operand. The DEX edit itself has not yet been added to the repository or rebuilt into an APK. The hook has not been observed in a running game, the manager pointer/ABI has not been runtime-validated, the second `VuCarEntity` has not been spawned, and no modified APK has been packaged/signed. Call the installer during early game startup before the input manager update can run; this avoids the small installation window before the original trampoline is published.
 
 The bridge function must be called on the game's update thread. The WebSocket/network thread should only publish complete snapshots through `bbr_publish_remote_input`. A partial WebSocket action map must be merged by the Android client into a complete snapshot before publishing.
 
