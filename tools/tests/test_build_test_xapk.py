@@ -75,5 +75,67 @@ class BinaryManifestPatchTests(unittest.TestCase):
         self.assertEqual(len(PACKAGER.OLD_PACKAGE), len(PACKAGER.TEST_PACKAGE))
 
 
+class XapkPackagingTests(unittest.TestCase):
+    def test_alignment_covers_every_native_library_in_split(self):
+        import tempfile
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "source.apk"
+            aligned = root / "aligned.apk"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("classes.dex", b"dex")
+                archive.writestr("lib/arm64-v8a/libfirst.so", b"first")
+                archive.writestr("lib/arm64-v8a/libsecond.so", b"second")
+            PACKAGER.align_and_verify_apk(source, aligned)
+            self.assertEqual(PACKAGER.verify_apk_native_alignment(aligned), 2)
+            with zipfile.ZipFile(aligned) as archive, aligned.open("rb") as stream:
+                for item in archive.infolist():
+                    if item.filename.endswith(".so"):
+                        stream.seek(item.header_offset)
+                        header = stream.read(30)
+                        name_len, extra_len = struct.unpack_from("<HH", header, 26)
+                        offset = item.header_offset + 30 + name_len + extra_len
+                        self.assertEqual(offset % 4096, 0)
+                        self.assertEqual(item.compress_type, zipfile.ZIP_STORED)
+
+    def test_xapk_writer_uses_exact_allowlist(self):
+        import tempfile
+        import zipfile
+
+        names = [
+            "base.apk", "split_config.arm64_v8a.apk", "split_config.ru.apk",
+            "split_config.xxhdpi.apk", "split_gpdeku.apk",
+            "split_gpdeku.config.arm64_v8a.apk",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory) / "root"
+            root.mkdir()
+            for name in names:
+                (root / name).write_bytes(name.encode())
+            for name in ("manifest.json", "info.json", "icon.png"):
+                (root / name).write_bytes(name.encode())
+            # Temporary build products must never be copied into the XAPK.
+            (root / "base.apk.resigned.apk").write_bytes(b"temporary")
+            output = pathlib.Path(directory) / "test.xapk"
+            PACKAGER.write_xapk(root, output, names)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(set(archive.namelist()),
+                                 set(names) | {"manifest.json", "info.json", "icon.png"})
+
+    def test_xapk_writer_rejects_unexpected_apk_splits(self):
+        import tempfile
+
+        names = ["base.apk", "split_config.arm64_v8a.apk"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for name in names + ["manifest.json", "info.json", "icon.png"]:
+                (root / name).write_bytes(b"x")
+            (root / "unexpected.apk").write_bytes(b"x")
+            with self.assertRaises(ValueError):
+                PACKAGER.write_xapk(root, root / "out.xapk", names)
+
+
 if __name__ == "__main__":
     unittest.main()
