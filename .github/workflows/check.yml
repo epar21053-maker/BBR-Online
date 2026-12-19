@@ -28,6 +28,6 @@ jobs:
         working-directory: server
       - run: npm test
         working-directory: server
-      - run: cmake -S android/bridge -B build/bbr-bridge -DBBR_BUILD_TESTS=ON
+      - run: cmake -S android/bridge -B build/bbr-bridge -DBBR_BUILD_TESTS=ON -DBBR_WITH_DOBBY=ON
       - run: cmake --build build/bbr-bridge --parallel
       - run: ctest --test-dir build/bbr-bridge --output-on-failure
