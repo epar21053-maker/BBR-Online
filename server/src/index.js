@@ -9,6 +9,8 @@ const MAX_ROOMS = Number(process.env.MAX_ROOMS || 500);
 const MESSAGE_RATE = Number(process.env.MESSAGE_RATE || 60);
 const MESSAGE_BURST = Number(process.env.MESSAGE_BURST || 120);
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const FLOAT_INPUT_ACTIONS = new Set(["Steering", "DirectSteering", "Throttle", "Brake", "PowerUp"]);
+const BUTTON_INPUT_ACTIONS = new Set(["PowerSlide", "UseAbility"]);
 const rooms = new Map();
 const clients = new Map();
 
@@ -51,6 +53,24 @@ function cleanState(s) {
   if (!keys.every(k => number(s[k]))) return null;
   return Object.fromEntries(keys.map(k => [k, s[k]]));
 }
+function cleanInputActions(actions) {
+  if (!actions || typeof actions !== "object" || Array.isArray(actions)) return null;
+  const keys = Object.keys(actions);
+  if (!keys.length || keys.some(key => !FLOAT_INPUT_ACTIONS.has(key) && !BUTTON_INPUT_ACTIONS.has(key))) return null;
+
+  const clean = {};
+  for (const key of keys) {
+    const value = actions[key];
+    if (FLOAT_INPUT_ACTIONS.has(key)) {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < -1 || value > 1) return null;
+      clean[key] = value;
+    } else {
+      if (typeof value !== "boolean") return null;
+      clean[key] = value;
+    }
+  }
+  return clean;
+}
 function cleanEvent(e) {
   const allowed = new Set(["ready", "start", "checkpoint", "item", "finish"]);
   if (!e || typeof e.kind !== "string" || !allowed.has(e.kind)) return null;
@@ -91,6 +111,11 @@ function handle(ws, msg) {
     const state = cleanState(msg.state);
     if (!state) return fail(ws, "INVALID_STATE", "Expected finite x, y, z, rotation and speed values");
     return broadcast(room, "player_state", { playerId: s.playerId, state, sentAt: Date.now() }, s.playerId);
+  }
+  if (msg.type === "input_state") {
+    const actions = cleanInputActions(msg.actions);
+    if (!actions) return fail(ws, "INVALID_INPUT", "Expected known action names with normalized float or boolean values");
+    return broadcast(room, "input_state", { playerId: s.playerId, actions, sentAt: Date.now() }, s.playerId);
   }
   if (msg.type === "race_event") {
     const event = cleanEvent(msg.event);
