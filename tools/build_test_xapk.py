@@ -177,7 +177,10 @@ def align_and_verify_apk(source: pathlib.Path, destination: pathlib.Path) -> Non
 def verify_apk_resources_alignment(apk_path: pathlib.Path) -> bool:
     """Verify resources.arsc is stored uncompressed and aligned to 4 bytes."""
     with zipfile.ZipFile(apk_path, "r") as apk, apk_path.open("rb") as stream:
-        item = apk.getinfo("resources.arsc")
+        try:
+            item = apk.getinfo("resources.arsc")
+        except KeyError:
+            return True
         stream.seek(item.header_offset)
         header = stream.read(30)
         if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034B50:
