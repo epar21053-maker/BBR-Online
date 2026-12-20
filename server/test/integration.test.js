@@ -77,12 +77,32 @@ test("two clients can create a room and exchange validated race messages", async
   const created = await createdWait;
   assert.match(created.roomCode, /^[A-HJ-NP-Z2-9]{6}$/);
 
+  const initialState = { x: 11, y: 2, z: -4, rotation: 90, speed: 37 };
+  const initialActions = {
+    Steering: -0.25,
+    DirectSteering: 0.1,
+    Throttle: 0.7,
+    Brake: 0,
+    PowerUp: 0,
+    PowerSlide: false,
+    UseAbility: false
+  };
+  a.send(JSON.stringify({ type: "player_state", state: initialState }));
+  a.send(JSON.stringify({ type: "input_state", actions: initialActions }));
+
   const joinedWait = waitMessage(b, m => m.type === "room_joined");
   const joinedAWait = waitMessage(a, m => m.type === "player_joined");
   const statusWait = waitMessage(a, m => m.type === "room_status" && m.status === "ready");
   b.send(JSON.stringify({ type: "join_room", roomCode: created.roomCode, name: "Driver B" }));
   const joined = await joinedWait;
   assert.equal(joined.players.length, 2);
+  const hostSnapshot = joined.players.find(player => player.id === created.playerId);
+  assert.deepEqual(hostSnapshot.state, initialState);
+  assert.deepEqual(hostSnapshot.actions, initialActions);
+  assert.equal(hostSnapshot.stateSeq, 1);
+  assert.equal(hostSnapshot.inputSeq, 1);
+  assert.ok(hostSnapshot.stateUpdatedAt > 0);
+  assert.ok(hostSnapshot.inputUpdatedAt > 0);
   await joinedAWait;
   await statusWait;
 
@@ -91,6 +111,8 @@ test("two clients can create a room and exchange validated race messages", async
   const state = await stateWait;
   assert.equal(state.playerId, created.playerId);
   assert.deepEqual(state.state, { x: 1, y: 2, z: 3, rotation: 90, speed: 42 });
+  assert.equal(state.sequence, 2);
+  assert.ok(state.serverTime > 0);
 
   const inputActions = {
     Steering: 0.35,
@@ -106,6 +128,8 @@ test("two clients can create a room and exchange validated race messages", async
   const input = await inputWait;
   assert.equal(input.playerId, created.playerId);
   assert.deepEqual(input.actions, inputActions);
+  assert.equal(input.sequence, 2);
+  assert.ok(input.serverTime > 0);
 
   const invalidInputWait = waitMessage(a, m => m.type === "error" && m.code === "INVALID_INPUT");
   a.send(JSON.stringify({ type: "input_state", actions: { Steering: 1.5 } }));
