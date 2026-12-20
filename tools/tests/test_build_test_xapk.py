@@ -86,11 +86,17 @@ class XapkPackagingTests(unittest.TestCase):
             aligned = root / "aligned.apk"
             with zipfile.ZipFile(source, "w") as archive:
                 archive.writestr("classes.dex", b"dex")
+                archive.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\\n")
+                archive.writestr("META-INF/BBRTEST.SF", b"Signature-Version: 1.0\\n")
+                archive.writestr("META-INF/BBRTEST.RSA", b"test-signature-block")
                 archive.writestr("lib/arm64-v8a/libfirst.so", b"first")
                 archive.writestr("lib/arm64-v8a/libsecond.so", b"second")
             PACKAGER.align_and_verify_apk(source, aligned)
             self.assertEqual(PACKAGER.verify_apk_native_alignment(aligned), 2)
             with zipfile.ZipFile(aligned) as archive, aligned.open("rb") as stream:
+                self.assertEqual(archive.read("META-INF/MANIFEST.MF"), b"Manifest-Version: 1.0\\n")
+                self.assertEqual(archive.read("META-INF/BBRTEST.SF"), b"Signature-Version: 1.0\\n")
+                self.assertEqual(archive.read("META-INF/BBRTEST.RSA"), b"test-signature-block")
                 for item in archive.infolist():
                     if item.filename.endswith(".so"):
                         stream.seek(item.header_offset)
