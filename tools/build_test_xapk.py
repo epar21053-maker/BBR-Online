@@ -282,24 +282,22 @@ def main() -> None:
                 bridge_bytes if name == arm64_name else None,
                 patch_main_dex=(name == "base.apk"),
             )
-            # Align every split containing native libraries, not just arm64 config.
-            if name == arm64_name or any(
-                entry.filename.startswith("lib/") and entry.filename.endswith(".so")
-                for entry in zipfile.ZipFile(unsigned, "r").infolist()
-            ):
-                align_and_verify_apk(unsigned, aligned)
-            else:
-                shutil.copyfile(unsigned, aligned)
+            # Sign first, then align the final signed APK. jarsigner rewrites the
+            # ZIP directory and can shift stored native libraries after pre-alignment.
             run([
                 "jarsigner", "-keystore", str(args.keystore),
                 "-storepass:env", "BBR_KEYSTORE_PASSWORD",
                 "-keypass:env", "BBR_KEYSTORE_PASSWORD",
                 "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256",
-                "-signedjar", str(rebuilt), str(aligned), args.alias,
+                "-signedjar", str(rebuilt), str(unsigned), args.alias,
             ])
             run(["jarsigner", "-verify", str(rebuilt)])
-            verify_apk_native_alignment(rebuilt)
-            shutil.copyfile(rebuilt, src)
+            # Repacking keeps v1 signature payloads unchanged while restoring
+            # 4096-byte alignment for every native library in every split.
+            align_and_verify_apk(rebuilt, aligned)
+            run(["jarsigner", "-verify", str(aligned)])
+            verify_apk_native_alignment(aligned)
+            shutil.copyfile(aligned, src)
 
         manifest["total_size"] = sum((root / name).stat().st_size for name in apk_names)
         manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
