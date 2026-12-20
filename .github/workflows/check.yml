@@ -34,6 +34,15 @@ jobs:
       - run: cmake -S android/bridge -B build/bbr-bridge -DBBR_BUILD_TESTS=ON -DBBR_WITH_DOBBY=ON
       - run: cmake --build build/bbr-bridge --parallel
       - run: ctest --test-dir build/bbr-bridge --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bbr-xapk-builder-source
+          path: |
+            tools/build_test_xapk.py
+            tools/patch_bbr1_dex_load.py
+            tools/tests/test_build_test_xapk.py
+            tools/tests/test_patch_bbr1_dex_load.py
+          if-no-files-found: error
 
   android-arm64:
     runs-on: ubuntu-latest
