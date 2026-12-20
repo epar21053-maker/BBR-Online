@@ -165,7 +165,7 @@ def align_and_verify_apk(source: pathlib.Path, destination: pathlib.Path) -> Non
                 padding = (-(current + 30 + len(name_bytes))) % alignment
                 if padding and padding < 4:
                     padding += alignment
-                info.extra = (struct.pack("<HH", 0xD935, padding - 4) + b"\\0" * (padding - 4)) if padding else b""
+                info.extra = (struct.pack("<HH", 0xD935, padding - 4) + b"\0" * (padding - 4)) if padding else b""
                 data_offset = current + 30 + len(name_bytes) + len(info.extra)
                 if data_offset % alignment:
                     raise AssertionError(f"{old.filename} alignment failed")
