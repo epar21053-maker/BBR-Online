@@ -16,6 +16,48 @@ constexpr int kHookRetryCount = 100;
 constexpr auto kHookRetryDelay = std::chrono::milliseconds(50);
 void* g_fmod_library_handle = nullptr;
 std::atomic<bool> g_hook_retry_started{false};
+JavaVM* g_java_vm = nullptr;
+
+void show_status_toast(const char* message) noexcept {
+  if (g_java_vm == nullptr || message == nullptr) return;
+  JNIEnv* env = nullptr;
+  bool attached = false;
+  const jint state = g_java_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
+  if (state == JNI_EDETACHED) {
+    if (g_java_vm->AttachCurrentThread(&env, nullptr) != JNI_OK || env == nullptr) return;
+    attached = true;
+  } else if (state != JNI_OK || env == nullptr) {
+    return;
+  }
+
+  jclass activity_thread = env->FindClass("android/app/ActivityThread");
+  jmethodID current_application = activity_thread == nullptr ? nullptr :
+      env->GetStaticMethodID(activity_thread, "currentApplication",
+                             "()Landroid/app/Application;");
+  jobject application = current_application == nullptr ? nullptr :
+      env->CallStaticObjectMethod(activity_thread, current_application);
+  jclass toast_class = env->FindClass("android/widget/Toast");
+  jmethodID make_text = toast_class == nullptr ? nullptr :
+      env->GetStaticMethodID(toast_class, "makeText",
+          "(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;");
+  if (application != nullptr && make_text != nullptr) {
+    jstring text = env->NewStringUTF(message);
+    jobject toast = text == nullptr ? nullptr :
+        env->CallStaticObjectMethod(toast_class, make_text, application, text, 1);
+    if (toast != nullptr) {
+      jmethodID show = env->GetMethodID(toast_class, "show", "()V");
+      if (show != nullptr) env->CallVoidMethod(toast, show);
+      env->DeleteLocalRef(toast);
+    }
+    if (text != nullptr) env->DeleteLocalRef(text);
+  }
+  if (env->ExceptionCheck()) env->ExceptionClear();
+  if (toast_class != nullptr) env->DeleteLocalRef(toast_class);
+  if (application != nullptr) env->DeleteLocalRef(application);
+  if (activity_thread != nullptr) env->DeleteLocalRef(activity_thread);
+  if (attached) g_java_vm->DetachCurrentThread();
+}
+
 
 bool initialize_fmod_jni(JavaVM* vm) noexcept {
   // libmain.so declares libfmod.so as DT_NEEDED, so it should already be
@@ -62,6 +104,7 @@ void retry_input_hook() noexcept {
       __android_log_print(ANDROID_LOG_INFO, kLogTag,
                           "Input hook installed after %d attempt(s); remote slot=%d",
                           attempt, kRemoteControllerIndex);
+      show_status_toast("BBR Online: native input hook active");
       return;
     }
 
@@ -75,6 +118,7 @@ void retry_input_hook() noexcept {
 
   __android_log_print(ANDROID_LOG_ERROR, kLogTag,
                       "Input hook was not installed after bounded retry window");
+  show_status_toast("BBR Online: input hook failed (diagnostic build)");
 }
 
 void start_input_hook_retry() noexcept {
@@ -102,6 +146,7 @@ std::uint64_t jni_monotonic_now_ns() noexcept {
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
   if (vm == nullptr) return JNI_ERR;
+  g_java_vm = vm;
 
   JNIEnv* env = nullptr;
   if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK ||
