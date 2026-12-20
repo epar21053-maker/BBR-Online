@@ -130,3 +130,10 @@ A local test package was assembled from the user's supplied XAPK and the CI-buil
 - XAPK metadata and all split package IDs were checked.
 
 This artifact is a **startup/hook smoke test only**. It has not been installed or launched on a physical Android device, so FMOD JNI forwarding and actual Dobby hook installation remain unverified. It does not contain a WebSocket client or second car and cannot yet be used for an online race. The local test keystore must be preserved if a later build should update this test package; otherwise Android will require uninstalling the old test package before installing a build signed with a different key.
+
+
+## Bounded startup retry update — 2026-12-20
+
+The JNI bootstrap no longer makes a single load-time hook attempt. After forwarding FMOD's JNI initializer, it starts one detached worker that retries discovery/installation of the inspected `libmain.so` hook every 50 ms, for at most 100 attempts (five seconds). The worker exits immediately after a successful install and emits periodic progress plus a final failure message to logcat.
+
+This addresses only the startup-order race identified above. It does not establish that Dobby's trampoline or the candidate function ABI is correct on-device. The Java native declarations, WebSocket input client, runtime validation of the remote controller index, and second-car lifecycle remain unimplemented. The next acceptance test is still a physical-device launch with logcat evidence showing the target Build ID and successful hook installation.
