@@ -105,16 +105,19 @@ def patch_axml(blob: bytes) -> bytes:
 
 def rebuild_apk(source: pathlib.Path, destination: pathlib.Path,
                 bridge: bytes | None = None,
-                patch_main_dex: bool = False) -> None:
+                patch_main_dex: bool = False,
+                patch_package_manifest: bool = False) -> None:
     with zipfile.ZipFile(source, "r") as zin, zipfile.ZipFile(destination, "w") as zout:
         for old in zin.infolist():
+            if bridge is not None and old.filename == BRIDGE_ENTRY:
+                continue
             upper = old.filename.upper()
             if upper == "STAMP-CERT-SHA256":
                 continue
             if upper.startswith("META-INF/") and upper.endswith((".SF", ".RSA", ".DSA", ".EC", ".MF")):
                 continue
             payload = zin.read(old.filename)
-            if old.filename == "AndroidManifest.xml":
+            if old.filename == "AndroidManifest.xml" and patch_package_manifest:
                 payload = patch_axml(payload)
             elif patch_main_dex and old.filename == "classes2.dex":
                 from patch_bbr1_dex_load import patch_dex
@@ -128,9 +131,7 @@ def rebuild_apk(source: pathlib.Path, destination: pathlib.Path,
             info.create_system = old.create_system
             zout.writestr(info, payload)
         if bridge is not None:
-            if BRIDGE_ENTRY in zin.namelist():
-                raise ValueError("bridge entry already exists in arm64 split")
-            info = zipfile.ZipInfo(BRIDGE_ENTRY, (2026, 12, 19, 0, 0, 0))
+            info = zipfile.ZipInfo(BRIDGE_ENTRY, (2026, 12, 20, 0, 0, 0))
             info.compress_type = zipfile.ZIP_STORED
             info.create_system = 3
             info.external_attr = 0o100644 << 16
@@ -280,12 +281,18 @@ def main() -> None:
         info_path = root / "info.json"
         manifest = json.loads(manifest_path.read_text())
         info = json.loads(info_path.read_text())
-        if manifest.get("package_name") != OLD_PACKAGE:
+        input_package = manifest.get("package_name")
+        if input_package not in (OLD_PACKAGE, TEST_PACKAGE):
             raise SystemExit("Unexpected XAPK package name")
-        manifest["package_name"] = TEST_PACKAGE
-        info["package_name"] = TEST_PACKAGE
-        manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
-        info_path.write_text(json.dumps(info, separators=(",", ":")))
+        already_test_package = input_package == TEST_PACKAGE
+        if already_test_package:
+            if info.get("package_name") != TEST_PACKAGE:
+                raise SystemExit("XAPK info.json package name does not match test package")
+        else:
+            manifest["package_name"] = TEST_PACKAGE
+            info["package_name"] = TEST_PACKAGE
+            manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
+            info_path.write_text(json.dumps(info, separators=(",", ":")))
 
         arm64_name = "split_config.arm64_v8a.apk"
         apk_names = [
@@ -313,7 +320,8 @@ def main() -> None:
             rebuild_apk(
                 src, unsigned,
                 bridge_bytes if name == arm64_name else None,
-                patch_main_dex=(name == "base.apk"),
+                patch_main_dex=(name == "base.apk" and not already_test_package),
+                patch_package_manifest=not already_test_package,
             )
             # No archive rewrite is allowed after the v2 block is inserted.
             # V2-only signing also avoids v1 signature rollback-protection metadata.
