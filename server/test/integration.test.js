@@ -71,7 +71,7 @@ test("two clients can create a room and exchange validated race messages", async
   assert.match(lobbyHtml, /BBR ONLINE \/ TEST LOBBY/);
   assert.match(lobbyHtml, /id="network-controls"/);
   assert.match(lobbyHtml, /id="remote-values"/);
-  const inlineScript = lobbyHtml.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+  const inlineScript = lobbyHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(inlineScript, "lobby should contain its client script");
   assert.doesNotThrow(() => new vm.Script(inlineScript), "lobby client script should parse");
 
