@@ -69,7 +69,7 @@ def patch_dex(source: bytes) -> bytes:
     strings[index] = NEW
     def utf16_sort_key(value: bytes) -> bytes:
         # DEX strings use Modified UTF-8 but are ordered by UTF-16 code units.
-        standard_utf8 = value.replace(b"\\xC0\\x80", b"\\x00")
+        standard_utf8 = value.replace(bytes((0xC0, 0x80)), bytes((0,)))
         return standard_utf8.decode("utf-8", "surrogatepass").encode(
             "utf-16-be", "surrogatepass"
         )
