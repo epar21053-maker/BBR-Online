@@ -164,6 +164,27 @@ class XapkPackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "total_size"):
                 PACKAGER.verify_xapk(root / "invalid.xapk", names)
 
+    def test_resources_arsc_is_stored_and_four_byte_aligned(self):
+        import tempfile
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "source.apk"
+            aligned = root / "aligned.apk"
+            with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("classes.dex", b"dex")
+                archive.writestr("resources.arsc", b"resource-table")
+            PACKAGER.align_and_verify_apk(source, aligned)
+            self.assertTrue(PACKAGER.verify_apk_resources_alignment(aligned))
+            with zipfile.ZipFile(aligned) as archive, aligned.open("rb") as stream:
+                item = archive.getinfo("resources.arsc")
+                self.assertEqual(item.compress_type, zipfile.ZIP_STORED)
+                stream.seek(item.header_offset)
+                header = stream.read(30)
+                name_len, extra_len = struct.unpack_from("<HH", header, 26)
+                self.assertEqual((item.header_offset + 30 + name_len + extra_len) % 4, 0)
+
     def test_xapk_writer_ignores_unexpected_and_temporary_files(self):
         import tempfile
         import zipfile
