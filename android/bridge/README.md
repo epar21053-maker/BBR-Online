@@ -59,3 +59,10 @@ The network thread must only publish complete snapshots. The game update hook mu
 ## Android build artifact
 
 The GitHub Actions artifact named `bbr-remote-input-arm64` contains only `libfmob.so`. It is not an APK and cannot be installed by tapping it. A passing CI build proves compilation and host tests, not that the hook installs or that multiplayer gameplay works.
+
+
+### Startup retry
+
+The Android JNI bootstrap now starts one detached, bounded retry worker after FMOD JNI initialization. It checks for the exact inspected `libmain.so` Build ID and retries hook installation at 50 ms intervals for up to five seconds. This closes the previous one-shot timing gap where a transient module-visibility delay could leave the bridge permanently inactive. It logs the retry count and final outcome.
+
+This is still only a startup robustness change. It does not add the Java declarations, WebSocket client, runtime proof of the hook ABI, or a second car. Device logcat validation remains mandatory before relying on the hook.
