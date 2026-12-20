@@ -209,6 +209,22 @@ def write_xapk(root: pathlib.Path, output: pathlib.Path, apk_names: list[str]) -
         raise ValueError(f"XAPK member allowlist mismatch: {sorted(members ^ allowed)}")
 
 
+def verify_xapk(output: pathlib.Path, apk_names: list[str]) -> None:
+    """Validate the final XAPK container and its package metadata."""
+    expected = set(apk_names) | {"manifest.json", "info.json", "icon.png"}
+    with zipfile.ZipFile(output, "r") as archive:
+        members = set(archive.namelist())
+        if members != expected:
+            raise ValueError(f"final XAPK member allowlist mismatch: {sorted(members ^ expected)}")
+        manifest = json.loads(archive.read("manifest.json"))
+        info = json.loads(archive.read("info.json"))
+        if manifest.get("package_name") != TEST_PACKAGE or info.get("package_name") != TEST_PACKAGE:
+            raise ValueError("final XAPK package metadata does not match the test package")
+        actual_size = sum(len(archive.read(name)) for name in apk_names)
+        if manifest.get("total_size") != actual_size:
+            raise ValueError("final XAPK total_size does not match its APK splits")
+
+
 def run(command: list[str], env: dict[str, str] | None = None) -> None:
     subprocess.run(command, check=True, env=env)
 
@@ -288,6 +304,7 @@ def main() -> None:
         manifest["total_size"] = sum((root / name).stat().st_size for name in apk_names)
         manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
         write_xapk(root, args.output, apk_names)
+        verify_xapk(args.output, apk_names)
     print(f"Built separate test package {TEST_PACKAGE}: {args.output}")
     print("Smoke-test only: the bridge hook is not multiplayer and no second car is created.")
 
