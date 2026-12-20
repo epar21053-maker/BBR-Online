@@ -33,6 +33,26 @@ function broadcast(room, type, payload, except = null) {
 function cleanName(value) {
   return typeof value === "string" ? value.trim().replace(/[<>\u0000-\u001f]/g, "").slice(0, 20) || "Player" : "Player";
 }
+function makePlayer(id, ws, name) {
+  return {
+    id, ws, name,
+    state: null, actions: null,
+    stateSeq: 0, inputSeq: 0,
+    stateUpdatedAt: 0, inputUpdatedAt: 0
+  };
+}
+function publicPlayer(player) {
+  return {
+    id: player.id,
+    name: player.name,
+    state: player.state,
+    actions: player.actions,
+    stateSeq: player.stateSeq,
+    inputSeq: player.inputSeq,
+    stateUpdatedAt: player.stateUpdatedAt,
+    inputUpdatedAt: player.inputUpdatedAt
+  };
+}
 function leave(ws) {
   const s = clients.get(ws);
   if (!s) return;
@@ -87,7 +107,7 @@ function handle(ws, msg) {
     if (rooms.size >= MAX_ROOMS) return fail(ws, "SERVER_BUSY", "Room capacity reached; try again later");
     const id = randomUUID(), code = roomCode();
     const room = { code, status: "waiting", players: new Map() };
-    room.players.set(id, { id, ws, name: cleanName(msg.name) });
+    room.players.set(id, makePlayer(id, ws, cleanName(msg.name)));
     rooms.set(code, room);
     clients.set(ws, { roomCode: code, playerId: id });
     return send(ws, "room_created", { roomCode: code, playerId: id, maxPlayers: MAX_ROOM_SIZE });
@@ -98,10 +118,17 @@ function handle(ws, msg) {
     if (!room) return fail(ws, "ROOM_NOT_FOUND", "Room does not exist");
     if (room.players.size >= MAX_ROOM_SIZE) return fail(ws, "ROOM_FULL", "Room is full");
     const id = randomUUID(), name = cleanName(msg.name);
-    room.players.set(id, { id, ws, name });
+    room.players.set(id, makePlayer(id, ws, name));
     clients.set(ws, { roomCode: code, playerId: id });
-    send(ws, "room_joined", { roomCode: code, playerId: id, players: [...room.players.values()].map(({id,name}) => ({id,name})) });
-    broadcast(room, "player_joined", { player: { id, name } }, id);
+    // Include cached snapshots so a late joiner can reconstruct both cars
+    // immediately instead of waiting for the next input/state tick.
+    send(ws, "room_joined", {
+      roomCode: code,
+      playerId: id,
+      players: [...room.players.values()].map(publicPlayer),
+      serverTime: Date.now()
+    });
+    broadcast(room, "player_joined", { player: publicPlayer(room.players.get(id)) }, id);
     if (room.players.size === MAX_ROOM_SIZE) {
       room.status = "ready";
       broadcast(room, "room_status", { status: "ready", players: room.players.size });
@@ -114,12 +141,28 @@ function handle(ws, msg) {
   if (msg.type === "player_state") {
     const state = cleanState(msg.state);
     if (!state) return fail(ws, "INVALID_STATE", "Expected finite x, y, z, rotation and speed values");
-    return broadcast(room, "player_state", { playerId: s.playerId, state, sentAt: Date.now() }, s.playerId);
+    const player = room.players.get(s.playerId);
+    const serverTime = Date.now();
+    player.state = state;
+    player.stateSeq += 1;
+    player.stateUpdatedAt = serverTime;
+    return broadcast(room, "player_state", {
+      playerId: s.playerId, state, sequence: player.stateSeq,
+      sentAt: serverTime, serverTime
+    }, s.playerId);
   }
   if (msg.type === "input_state") {
     const actions = cleanInputActions(msg.actions);
     if (!actions) return fail(ws, "INVALID_INPUT", "Expected known action names with normalized float or boolean values");
-    return broadcast(room, "input_state", { playerId: s.playerId, actions, sentAt: Date.now() }, s.playerId);
+    const player = room.players.get(s.playerId);
+    const serverTime = Date.now();
+    player.actions = actions;
+    player.inputSeq += 1;
+    player.inputUpdatedAt = serverTime;
+    return broadcast(room, "input_state", {
+      playerId: s.playerId, actions, sequence: player.inputSeq,
+      sentAt: serverTime, serverTime
+    }, s.playerId);
   }
   if (msg.type === "race_event") {
     const event = cleanEvent(msg.event);
