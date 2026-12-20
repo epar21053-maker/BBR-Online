@@ -134,7 +134,9 @@ function handle(ws, msg) {
 }
 
 const server = createServer(async (req, res) => {
-  if (req.url === "/" || req.url === "/index.html") {
+  const pathname = new URL(req.url || "/", "http://localhost").pathname;
+  // Public test-room links should open the same lobby as the root URL.
+  if (pathname === "/" || pathname === "/index.html" || pathname === "/test-room" || pathname === "/test-room/" || pathname === "/test") {
     try {
       const page = await readFile(new URL("./lobby.html", import.meta.url));
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
