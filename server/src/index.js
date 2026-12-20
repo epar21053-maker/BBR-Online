@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { randomInt, randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 
@@ -132,7 +133,17 @@ function handle(ws, msg) {
   fail(ws, "UNKNOWN_MESSAGE", "Unsupported message type");
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
+  if (req.url === "/" || req.url === "/index.html") {
+    try {
+      const page = await readFile(new URL("./lobby.html", import.meta.url));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return res.end(page);
+    } catch (error) {
+      console.error("Lobby page could not be read", error);
+      res.writeHead(500); return res.end("Lobby unavailable");
+    }
+  }
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     return res.end(JSON.stringify({ ok: true, service: "bbr-online-server", rooms: rooms.size, clients: clients.size }));
