@@ -10,17 +10,35 @@
 <label for="code">Код комнаты</label><input id="code" maxlength="6" placeholder="Например, A2BCDE" autocapitalize="characters">
 <button id="join" class="secondary" style="width:100%;margin-top:10px" disabled>Подключиться по коду</button>
 <section class="room" id="room"><div class="brand">ВАША КОМНАТА</div><div class="roomcode" id="roomcode">------</div><button id="copy" class="secondary" style="width:100%">Скопировать код</button><div class="players" id="players" style="margin-top:14px">Игроков: 1 / 2</div><div class="hint">Открой эту же страницу на втором телефоне и введи код. Когда оба подключатся, статус станет «2 из 2».</div></section>
+<section class="room show" id="network-controls" style="display:block;margin-top:16px">
+<div class="brand">СЕТЕВАЯ ДИАГНОСТИКА</div>
+<div class="hint" style="margin:6px 0 12px">Проверка передачи управления между телефонами. Эти кнопки пока не управляют машиной в самой игре.</div>
+<label for="steering">Руль: <span id="steering-value">0.00</span></label>
+<input id="steering" type="range" min="-1" max="1" step="0.01" value="0" disabled>
+<div class="actions">
+<button id="throttle" disabled>Газ</button><button id="brake" class="secondary" disabled>Тормоз</button>
+<button id="powerslide" class="secondary" disabled>Дрифт</button><button id="ability" class="secondary" disabled>Способность</button>
+</div>
+<div class="hint" id="local-packet">Мои пакеты: 0</div>
+<div class="hint" id="remote-packet">Пакеты соперника: нет данных</div>
+<div class="hint" id="remote-values">Ожидание действий второго игрока…</div>
+</section>
 <div class="log" id="log">Ожидание соединения…</div></main>
 <script>
-(()=>{const $=id=>document.getElementById(id);const dot=$("dot"),connection=$("connection"),log=$("log"),create=$("create"),join=$("join"),leave=$("leave");let ws=null,roomCode="",playerCount=0;
+(()=>{const $=id=>document.getElementById(id);const dot=$("dot"),connection=$("connection"),log=$("log"),create=$("create"),join=$("join"),leave=$("leave");let ws=null,roomCode="",playerCount=0,playerId="",inputSeq=0,remoteSeq=0;const actions={Steering:0,DirectSteering:0,Throttle:0,Brake:0,PowerUp:0,PowerSlide:false,UseAbility:false};let inputTimer=null;
 function note(s){log.textContent=s}function setConnected(ok){dot.classList.toggle("on",ok);connection.textContent=ok?"Сервер доступен":"Нет соединения";create.disabled=!ok||!!roomCode;join.disabled=!ok||!!roomCode}
 function send(type,payload={}){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type,...payload}));else note("Нет соединения с сервером")}
+function setControls(enabled){for(const id of ["steering","throttle","brake","powerslide","ability"])$(id).disabled=!enabled}
+function sendInputs(){if(!roomCode||!ws||ws.readyState!==WebSocket.OPEN)return;send("input_state",{actions:{...actions}});inputSeq++;$("local-packet").textContent="Мои пакеты: "+inputSeq}
+function holdButton(id,key){const el=$(id);const down=e=>{e.preventDefault();actions[key]=true;sendInputs()};const up=e=>{e.preventDefault();actions[key]=false;sendInputs()};el.addEventListener("pointerdown",down);for(const ev of ["pointerup","pointercancel","pointerleave"])el.addEventListener(ev,up)}
+$("steering").addEventListener("input",e=>{actions.Steering=Number(e.target.value);actions.DirectSteering=actions.Steering;$("steering-value").textContent=actions.Steering.toFixed(2);sendInputs()});
+holdButton("throttle","Throttle");holdButton("brake","Brake");holdButton("powerslide","PowerSlide");holdButton("ability","UseAbility");
 function connect(){const proto=location.protocol==="https:"?"wss:":"ws:";ws=new WebSocket(proto+"//"+location.host+"/ws");ws.addEventListener("open",()=>{setConnected(true);note("Подключено к BBR Online.")});ws.addEventListener("close",()=>{setConnected(false);note("Соединение закрыто. Обнови страницу для переподключения.")});ws.addEventListener("error",()=>{setConnected(false);note("Ошибка WebSocket-соединения.")});ws.addEventListener("message",ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}
-if(m.type==="room_created"||m.type==="room_joined"){roomCode=m.roomCode;playerCount=m.players?.length||1;$("roomcode").textContent=roomCode;$("room").classList.add("show");$("players").textContent="Игроков: "+playerCount+" / 2";$("code").value=roomCode;create.disabled=true;join.disabled=true;leave.disabled=false;note("Комната "+roomCode+" создана. Отправь код второму игроку.")}
+if(m.type==="room_created"||m.type==="room_joined"){roomCode=m.roomCode;playerId=m.playerId;setControls(true);if(inputTimer)clearInterval(inputTimer);inputTimer=setInterval(sendInputs,100);playerCount=m.players?.length||1;$("roomcode").textContent=roomCode;$("room").classList.add("show");$("players").textContent="Игроков: "+playerCount+" / 2";$("code").value=roomCode;create.disabled=true;join.disabled=true;leave.disabled=false;note("Комната "+roomCode+" создана. Отправь код второму игроку.")}
 else if(m.type==="player_joined"){playerCount=Math.min(2,playerCount+1);$("players").textContent="Игроков: "+playerCount+" / 2";note("Второй игрок подключился.")}
 else if(m.type==="room_status"){$("players").textContent="Игроков: "+m.players+" / 2";note(m.status==="ready"?"Оба игрока в комнате. Связь установлена.":"Ожидание второго игрока…")}
-else if(m.type==="player_left"){playerCount=Math.max(1,playerCount-1);$("players").textContent="Игроков: "+playerCount+" / 2";note("Второй игрок отключился.")}
-else if(m.type==="left_room"){roomCode="";$("room").classList.remove("show");leave.disabled=true;setConnected(true);note("Ты вышел из комнаты.")}
+else if(m.type==="input_state"&&m.playerId!==playerId){remoteSeq=m.sequence||remoteSeq+1;const a=m.actions||{};$("remote-packet").textContent="Пакеты соперника: "+remoteSeq;$("remote-values").textContent="Руль "+Number(a.Steering||0).toFixed(2)+" · газ "+Number(a.Throttle||0).toFixed(2)+" · тормоз "+Number(a.Brake||0).toFixed(2)+" · дрифт "+(a.PowerSlide?"да":"нет")+" · способность "+(a.UseAbility?"да":"нет")}\nelse if(m.type==="player_left"){playerCount=Math.max(1,playerCount-1);$("players").textContent="Игроков: "+playerCount+" / 2";note("Второй игрок отключился.")}
+else if(m.type==="left_room"){roomCode="";playerId="";if(inputTimer){clearInterval(inputTimer);inputTimer=null}setControls(false);inputSeq=0;remoteSeq=0;$("local-packet").textContent="Мои пакеты: 0";$("remote-packet").textContent="Пакеты соперника: нет данных";$("remote-values").textContent="Ожидание действий второго игрока…";$("room").classList.remove("show");leave.disabled=true;setConnected(true);note("Ты вышел из комнаты.")}
 else if(m.type==="error"){note("Ошибка: "+m.message+" ("+m.code+")")}
 })}
 create.addEventListener("click",()=>send("create_room",{name:$("name").value}));join.addEventListener("click",()=>send("join_room",{name:$("name").value,roomCode:$("code").value.trim().toUpperCase()}));leave.addEventListener("click",()=>send("leave_room"));$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(roomCode);note("Код скопирован.")}catch{note("Код комнаты: "+roomCode)}});$("code").addEventListener("input",e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,"").slice(0,6)});connect()})();
