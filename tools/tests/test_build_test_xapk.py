@@ -1,9 +1,11 @@
 import importlib.util
 import pathlib
 import struct
+import sys
 import unittest
 
 SCRIPT = pathlib.Path(__file__).parents[1] / "build_test_xapk.py"
+sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location("build_test_xapk", SCRIPT)
 PACKAGER = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
@@ -201,6 +203,54 @@ class XapkPackagingTests(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(set(archive.namelist()),
                                  set(names) | {"manifest.json", "info.json", "icon.png"})
+
+
+class ApkV2SigningTests(unittest.TestCase):
+    def test_v2_signature_verifies_and_detects_apk_content_changes(self):
+        import tempfile
+        import zipfile
+        from datetime import datetime, timedelta, timezone
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "BBR v2 signing test")])
+        now = datetime.now(timezone.utc)
+        certificate = (
+            x509.CertificateBuilder()
+            .subject_name(name).issuer_name(name).public_key(private_key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=30))
+            .sign(private_key, hashes.SHA256())
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source, aligned = root / "source.apk", root / "aligned.apk"
+            payload = b"BBR_APK_V2_CONTENT_DIGEST_TEST_PAYLOAD"
+            with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_STORED) as archive:
+                archive.writestr("classes.dex", payload)
+                archive.writestr("resources.arsc", b"resource-table")
+            PACKAGER.align_and_verify_apk(source, aligned)
+            expected_cert = certificate.public_bytes(
+                __import__("cryptography.hazmat.primitives.serialization", fromlist=["Encoding"]).Encoding.DER
+            )
+            self.assertEqual(PACKAGER.add_apk_v2_signature(aligned, private_key, certificate), expected_cert)
+            self.assertEqual(PACKAGER.verify_apk_v2_signature(aligned), expected_cert)
+            self.assertTrue(PACKAGER.verify_apk_resources_alignment(aligned))
+            with zipfile.ZipFile(aligned) as archive:
+                self.assertEqual(archive.read("classes.dex"), payload)
+
+            damaged = bytearray(aligned.read_bytes())
+            location = damaged.find(payload)
+            self.assertGreaterEqual(location, 0)
+            damaged[location] ^= 0x01
+            aligned.write_bytes(damaged)
+            with self.assertRaisesRegex(ValueError, "content digest mismatch"):
+                PACKAGER.verify_apk_v2_signature(aligned)
 
 
 if __name__ == "__main__":

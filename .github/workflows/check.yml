@@ -30,6 +30,7 @@ jobs:
         working-directory: server
       - run: npm test
         working-directory: server
+      - run: python -m pip install --disable-pip-version-check cryptography
       - run: python -m unittest discover -s tools/tests -v
       - run: cmake -S android/bridge -B build/bbr-bridge -DBBR_BUILD_TESTS=ON -DBBR_WITH_DOBBY=ON
       - run: cmake --build build/bbr-bridge --parallel
@@ -39,6 +40,7 @@ jobs:
           name: bbr-xapk-builder-source
           path: |
             tools/build_test_xapk.py
+            tools/apk_v2_signing.py
             tools/patch_bbr1_dex_load.py
             tools/tests/test_build_test_xapk.py
             tools/tests/test_patch_bbr1_dex_load.py

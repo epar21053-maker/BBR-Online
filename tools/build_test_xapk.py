@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build a separately installable BBR1 native-hook smoke-test XAPK.
 
-Requires Python 3, keytool and jarsigner. The test APK set is re-signed with a
-user-supplied key. It is not a multiplayer build: it only loads the native
-bridge and attempts the validated input hook.
+Requires Python 3, keytool, OpenSSL and the cryptography Python package. APK
+splits are signed v2-only after ZIP alignment; this targets Android 7.0+.
+It is not a multiplayer build: it only loads the native bridge and attempts
+the validated input hook.
 """
 from __future__ import annotations
 
@@ -16,6 +17,10 @@ import struct
 import subprocess
 import tempfile
 import zipfile
+
+from apk_v2_signing import (
+    add_apk_v2_signature, load_signing_credentials, verify_apk_v2_signature,
+)
 
 OLD_PACKAGE = "com.vectorunit.purple.googleplay"
 TEST_PACKAGE = "com.vectorunit.purple.bbronline1"
@@ -294,31 +299,33 @@ def main() -> None:
         if any(not (root / name).is_file() for name in apk_names):
             raise SystemExit("XAPK does not contain the exact expected six APK splits")
         bridge_bytes = args.bridge.read_bytes()
+        private_key, signing_certificate = load_signing_credentials(
+            args.keystore, args.alias, password, tmp
+        )
+        expected_certificate_der = signing_certificate.public_bytes(
+            __import__("cryptography.hazmat.primitives.serialization", fromlist=["Encoding"]).Encoding.DER
+        )
 
         for name in apk_names:
             src = root / name
             unsigned = tmp / (name + ".unsigned.apk")
             aligned = tmp / (name + ".aligned.apk")
-            rebuilt = tmp / (name + ".rebuilt.apk")
             rebuild_apk(
                 src, unsigned,
                 bridge_bytes if name == arm64_name else None,
                 patch_main_dex=(name == "base.apk"),
             )
-            # Sign first, then align the final signed APK. jarsigner rewrites the
-            # ZIP directory and can shift stored native libraries after pre-alignment.
-            run([
-                "jarsigner", "-keystore", str(args.keystore),
-                "-storepass:env", "BBR_KEYSTORE_PASSWORD",
-                "-keypass:env", "BBR_KEYSTORE_PASSWORD",
-                "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256",
-                "-signedjar", str(rebuilt), str(unsigned), args.alias,
-            ])
-            run(["jarsigner", "-verify", str(rebuilt)])
-            # Repacking keeps v1 signature payloads unchanged while restoring
-            # 4096-byte alignment for every native library in every split.
-            align_and_verify_apk(rebuilt, aligned)
-            run(["jarsigner", "-verify", str(aligned)])
+            # No archive rewrite is allowed after the v2 block is inserted.
+            # V2-only signing also avoids v1 signature rollback-protection metadata.
+            align_and_verify_apk(unsigned, aligned)
+            verify_apk_native_alignment(aligned)
+            verify_apk_resources_alignment(aligned)
+            certificate_der = add_apk_v2_signature(
+                aligned, private_key, signing_certificate
+            )
+            if certificate_der != expected_certificate_der:
+                raise ValueError(f"unexpected v2 certificate in {name}")
+            verify_apk_v2_signature(aligned)
             verify_apk_native_alignment(aligned)
             verify_apk_resources_alignment(aligned)
             shutil.copyfile(aligned, src)
@@ -327,7 +334,8 @@ def main() -> None:
         manifest_path.write_text(json.dumps(manifest, separators=(",", ":")))
         write_xapk(root, args.output, apk_names)
         verify_xapk(args.output, apk_names)
-    print(f"Built separate test package {TEST_PACKAGE}: {args.output}")
+    print(f"Built separately signed v2 test package {TEST_PACKAGE}: {args.output}")
+    print("All split APKs are v2-only signed and include a verified APK Signature Scheme v2 block.")
     print("Smoke-test only: the bridge hook is not multiplayer and no second car is created.")
 
 
