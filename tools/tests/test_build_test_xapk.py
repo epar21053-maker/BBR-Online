@@ -124,6 +124,40 @@ class XapkPackagingTests(unittest.TestCase):
                 self.assertEqual(set(archive.namelist()),
                                  set(names) | {"manifest.json", "info.json", "icon.png"})
 
+    def test_final_xapk_verifier_checks_metadata_size_and_allowlist(self):
+        import json
+        import tempfile
+        import zipfile
+
+        names = ["base.apk", "split_config.arm64_v8a.apk"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            with zipfile.ZipFile(root / "valid.xapk", "w") as archive:
+                for name in names:
+                    archive.writestr(name, b"apk-bytes")
+                archive.writestr("manifest.json", json.dumps({
+                    "package_name": PACKAGER.TEST_PACKAGE,
+                    "total_size": len(names) * len(b"apk-bytes"),
+                }))
+                archive.writestr("info.json", json.dumps({
+                    "package_name": PACKAGER.TEST_PACKAGE,
+                }))
+                archive.writestr("icon.png", b"icon")
+            PACKAGER.verify_xapk(root / "valid.xapk", names)
+
+            with zipfile.ZipFile(root / "invalid.xapk", "w") as archive:
+                for name in names:
+                    archive.writestr(name, b"apk-bytes")
+                archive.writestr("manifest.json", json.dumps({
+                    "package_name": PACKAGER.TEST_PACKAGE, "total_size": 1,
+                }))
+                archive.writestr("info.json", json.dumps({
+                    "package_name": PACKAGER.TEST_PACKAGE,
+                }))
+                archive.writestr("icon.png", b"icon")
+            with self.assertRaisesRegex(ValueError, "total_size"):
+                PACKAGER.verify_xapk(root / "invalid.xapk", names)
+
     def test_xapk_writer_ignores_unexpected_and_temporary_files(self):
         import tempfile
         import zipfile
