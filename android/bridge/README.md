@@ -66,3 +66,6 @@ The GitHub Actions artifact named `bbr-remote-input-arm64` contains only `libfmo
 The Android JNI bootstrap now starts one detached, bounded retry worker after FMOD JNI initialization. It checks for the exact inspected `libmain.so` Build ID and retries hook installation at 50 ms intervals for up to five seconds. This closes the previous one-shot timing gap where a transient module-visibility delay could leave the bridge permanently inactive. It logs the retry count and final outcome.
 
 This is still only a startup robustness change. It does not add the Java declarations, WebSocket client, runtime proof of the hook ABI, or a second car. Device logcat validation remains mandatory before relying on the hook.
+
+
+The retry worker now also emits a short Android Toast when the hook succeeds or when the five-second retry window expires. This is diagnostic feedback only; a success toast means the detour backend reported success, not that remote controls or a second car are functional. Physical-device launch testing is still required.
