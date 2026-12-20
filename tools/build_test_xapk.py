@@ -153,20 +153,40 @@ def align_and_verify_apk(source: pathlib.Path, destination: pathlib.Path) -> Non
             info.internal_attr = old.internal_attr
             info.external_attr = old.external_attr
             info.create_system = old.create_system
-            if old.filename.startswith("lib/") and old.filename.endswith(".so"):
+            is_native = old.filename.startswith("lib/") and old.filename.endswith(".so")
+            is_resources = old.filename == "resources.arsc"
+            if is_native or is_resources:
+                # Android 11+ requires resources.arsc stored and 4-byte aligned;
+                # native libraries must be stored and 4096-byte aligned.
                 info.compress_type = zipfile.ZIP_STORED
+                alignment = 4096 if is_native else 4
                 current = zout.fp.tell()
                 name_bytes = old.filename.encode("utf-8")
-                padding = (-(current + 30 + len(name_bytes))) % 4096
+                padding = (-(current + 30 + len(name_bytes))) % alignment
                 if padding and padding < 4:
-                    padding += 4096
-                info.extra = (struct.pack("<HH", 0xD935, padding - 4) + b"\0" * (padding - 4)) if padding else b""
+                    padding += alignment
+                info.extra = (struct.pack("<HH", 0xD935, padding - 4) + b"\\0" * (padding - 4)) if padding else b""
                 data_offset = current + 30 + len(name_bytes) + len(info.extra)
-                if data_offset % 4096:
-                    raise AssertionError("native library alignment failed")
+                if data_offset % alignment:
+                    raise AssertionError(f"{old.filename} alignment failed")
             zout.writestr(info, payload)
     verify_apk_native_alignment(destination)
+    verify_apk_resources_alignment(destination)
 
+
+def verify_apk_resources_alignment(apk_path: pathlib.Path) -> bool:
+    """Verify resources.arsc is stored uncompressed and aligned to 4 bytes."""
+    with zipfile.ZipFile(apk_path, "r") as apk, apk_path.open("rb") as stream:
+        item = apk.getinfo("resources.arsc")
+        stream.seek(item.header_offset)
+        header = stream.read(30)
+        if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034B50:
+            raise ValueError(f"invalid local ZIP header for resources.arsc in {apk_path.name}")
+        name_len, extra_len = struct.unpack_from("<HH", header, 26)
+        data_offset = item.header_offset + 30 + name_len + extra_len
+        if data_offset % 4 or item.compress_type != zipfile.ZIP_STORED:
+            raise ValueError(f"resources.arsc is compressed or not 4-byte aligned: {apk_path.name}")
+    return True
 
 def verify_apk_native_alignment(apk_path: pathlib.Path) -> int:
     """Verify every native library in an APK is uncompressed and page-aligned."""
@@ -297,6 +317,7 @@ def main() -> None:
             align_and_verify_apk(rebuilt, aligned)
             run(["jarsigner", "-verify", str(aligned)])
             verify_apk_native_alignment(aligned)
+            verify_apk_resources_alignment(aligned)
             shutil.copyfile(aligned, src)
 
         manifest["total_size"] = sum((root / name).stat().st_size for name in apk_names)
