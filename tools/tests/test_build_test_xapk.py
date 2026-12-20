@@ -108,6 +108,25 @@ class XapkPackagingTests(unittest.TestCase):
                         self.assertEqual(offset % 4096, 0)
                         self.assertEqual(item.compress_type, zipfile.ZIP_STORED)
 
+    def test_rebuild_replaces_existing_bridge_without_duplicate_entries(self):
+        import tempfile
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "source.apk"
+            rebuilt = root / "rebuilt.apk"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("classes.dex", b"dex")
+                archive.writestr(PACKAGER.BRIDGE_ENTRY, b"old-bridge")
+            PACKAGER.rebuild_apk(
+                source, rebuilt, bridge=b"new-bridge",
+                patch_main_dex=False, patch_package_manifest=False,
+            )
+            with zipfile.ZipFile(rebuilt) as archive:
+                self.assertEqual(archive.namelist().count(PACKAGER.BRIDGE_ENTRY), 1)
+                self.assertEqual(archive.read(PACKAGER.BRIDGE_ENTRY), b"new-bridge")
+
     def test_xapk_writer_uses_exact_allowlist(self):
         import tempfile
         import zipfile
