@@ -45,6 +45,12 @@ class DexPatchTests(unittest.TestCase):
         self.assertEqual(zlib.adler32(patched[12:]) & 0xFFFFFFFF,
                          struct.unpack_from("<I", patched, 8)[0])
 
+    def test_modified_utf8_nul_is_decoded_for_utf16_sorting(self):
+        original = make_dex([
+            bytes((0xC0, 0x80)), b"fmod", b"fmodstudio", b"fms"
+        ])
+        patched = PATCHER.patch_dex(original)
+        self.assertIn(b"fmob", patched)
     def test_rejects_unsorted_replacement(self):
         original = make_dex([b"fmod", b"fmodstudio", b"fmoa"])
         with self.assertRaises(ValueError):
