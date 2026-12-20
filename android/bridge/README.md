@@ -12,7 +12,9 @@ This directory contains a host-testable C++ core for feeding validated remote co
 - A generic pre-update detour wrapper that preserves the original manager-update call and its `deltaTime`.
 - An optional Dobby backend adapter, fetched from a fixed upstream commit (0932d69) when `BBR_WITH_DOBBY=ON`.
 - An Android `arm64-v8a` CI build that uploads `libfmob.so` as a workflow artifact.
-- An Android-only `JNI_OnLoad` bootstrap that forwards FMOD's JNI initializer and attempts hook installation when the bridge is loaded.
+- An Android-only `JNI_OnLoad` bootstrap that forwards FMOD's JNI initializer and starts a bounded background hook bootstrap.
+- The hook bootstrap waits up to five seconds for `libmain.so`, logs its runtime Build ID and load bias, refuses a mismatched build, and retries Dobby installation up to eight times without blocking the game startup thread.
+- Stable Logcat markers: `FMOD_FORWARD_OK/FAILED`, `HOOK_BOOTSTRAP_STARTED/SCHEDULED`, `GAME_MODULE_WAIT/FOUND/TIMEOUT`, `GAME_BUILD_MISMATCH`, `INPUT_HOOK_RETRY/INSTALLED/FAILED`.
 - A layout-preserving DEX patcher at `tools/patch_bbr1_dex_load.py`. The XAPK packager applies it to `classes2.dex`, changing the four-byte library name from `fmod` to `fmob`.
 - The bridge library is named `libfmob.so` so the existing DEX string can be changed without changing DEX string lengths or offsets.
 
@@ -25,10 +27,8 @@ These items compile and pass automated tests. They have **not** been validated i
 - Latch named button action candidate: `libmain.so + 0x516A60`
 - Intended pre-update hook candidate: `libmain.so + 0x515C40`
 - Default remote controller index for the first local experiment: `1`
-- Bridge ELF Build ID from the last recorded build: `19339384c04834b35f2f6df3132fa6dd0d884922`
-- Bridge SHA-256 from the last recorded build: `efefb889271bcbc307b49e29185bcf85a2e6d3de5f59c08412c2a42d07961bb3`
 
-The runtime module base must be obtained after the shared library is loaded. A file offset alone is not a callable address. Re-check the bridge hash after any source change; the recorded hash above is historical, not a promise about the current artifact.
+The runtime module base must be obtained after the shared library is loaded. A file offset alone is not a callable address.
 
 ## Build and test on a host
 
@@ -44,15 +44,16 @@ With `BBR_WITH_DOBBY=ON`, `bbr_install_dobby_input_hook` uses the pinned Dobby b
 
 The bridge currently exports JNI entry points named `nativePublishRemoteInput` and `nativeIsInputHookInstalled`. **The corresponding Java native declarations and the Android WebSocket client are not yet integrated.** Consequently, no network data currently reaches `bbr_publish_remote_input`. The JNI symbols alone do not create a callable Java API.
 
-The hook has not been observed in a running game. The input-manager pointer and function ABI have not been runtime-validated. The bridge's load-time hook attempt has no proven retry path if `libmain.so` is not ready at that exact moment. The second `VuCarEntity` has not been spawned, and no remote-car pose path has been proven.
+The new retry/diagnostic bootstrap is a source-level improvement, not proof of a successful runtime hook. The input-manager pointer and function ABI have not been runtime-validated. The second `VuCarEntity` has not been spawned, and no remote-car pose path has been proven.
 
 ## Required next integration steps
 
-1. Add Java native declarations matching the exported JNI signatures, or use explicit `RegisterNatives` with verified class/method descriptors.
-2. Add an Android WebSocket client that joins a room, validates and merges partial action updates into a complete snapshot, and calls the native publisher at a bounded rate.
-3. Add a safe hook-install retry/handshake and expose the actual install result to the Android layer. Do not report the bridge as active merely because `JNI_OnLoad` succeeded.
-4. Test on the exact version 2026.11.02 / version code 220 build. Capture logcat evidence for FMOD forwarding, Build ID match, hook installation, and remote input receipt.
-5. Separately implement and validate a remote visual entity or ghost playback path. Input relay alone does not create a second car or synchronize a race.
+1. Build a new test XAPK containing this updated bridge and install it over the existing test build only if Android accepts the same signing identity.
+2. Capture Logcat and verify `FMOD_FORWARD_OK`, `GAME_MODULE_FOUND` with the expected Build ID, and `INPUT_HOOK_INSTALLED`. If these are absent, inspect the exact failure marker before proceeding.
+3. Runtime-validate that the hooked update function is called and that the manager pointer/ABI are correct before sending any input into it.
+4. Add Java native declarations matching the exported JNI signatures, or use explicit `RegisterNatives` with verified class/method descriptors.
+5. Add an Android WebSocket client that joins a room, validates and merges partial action updates into a complete snapshot, and calls the native publisher at a bounded rate.
+6. Separately implement and validate a remote visual entity or ghost playback path. Input relay alone does not create a second car or synchronize a race.
 
 The network thread must only publish complete snapshots. The game update hook must be the only place that invokes the game's input manager methods.
 
