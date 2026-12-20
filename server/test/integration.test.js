@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import WebSocket from "ws";
+import vm from "node:vm";
 
 async function freePort() {
   const probe = createServer();
@@ -66,7 +67,13 @@ test("two clients can create a room and exchange validated race messages", async
   const lobbyResponse = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(lobbyResponse.status, 200, "server should serve the browser lobby");
   assert.match(lobbyResponse.headers.get("content-type") || "", /text\/html/);
-  assert.match(await lobbyResponse.text(), /BBR ONLINE \/ TEST LOBBY/);
+  const lobbyHtml = await lobbyResponse.text();
+  assert.match(lobbyHtml, /BBR ONLINE \/ TEST LOBBY/);
+  assert.match(lobbyHtml, /id="network-controls"/);
+  assert.match(lobbyHtml, /id="remote-values"/);
+  const inlineScript = lobbyHtml.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+  assert.ok(inlineScript, "lobby should contain its client script");
+  assert.doesNotThrow(() => new vm.Script(inlineScript), "lobby client script should parse");
 
   const a = await connect(`ws://127.0.0.1:${port}/ws`);
   const b = await connect(`ws://127.0.0.1:${port}/ws`);
