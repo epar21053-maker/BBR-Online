@@ -65,7 +65,7 @@ test("two clients can create a room and exchange validated race messages", async
 
   const lobbyResponse = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(lobbyResponse.status, 200, "server should serve the browser lobby");
-  assert.match(lobbyResponse.headers.get("content-type") || "", /text\\/html/);
+  assert.match(lobbyResponse.headers.get("content-type") || "", /text\/html/);
   assert.match(await lobbyResponse.text(), /BBR ONLINE \/ TEST LOBBY/);
 
   const a = await connect(`ws://127.0.0.1:${port}/ws`);
