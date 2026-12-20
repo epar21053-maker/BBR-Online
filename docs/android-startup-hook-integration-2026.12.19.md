@@ -137,3 +137,8 @@ This artifact is a **startup/hook smoke test only**. It has not been installed o
 The JNI bootstrap no longer makes a single load-time hook attempt. After forwarding FMOD's JNI initializer, it starts one detached worker that retries discovery/installation of the inspected `libmain.so` hook every 50 ms, for at most 100 attempts (five seconds). The worker exits immediately after a successful install and emits periodic progress plus a final failure message to logcat.
 
 This addresses only the startup-order race identified above. It does not establish that Dobby's trampoline or the candidate function ABI is correct on-device. The Java native declarations, WebSocket input client, runtime validation of the remote controller index, and second-car lifecycle remain unimplemented. The next acceptance test is still a physical-device launch with logcat evidence showing the target Build ID and successful hook installation.
+
+
+### Visible diagnostic result — 2026-12-20
+
+The retry worker now attempts to show a short Android Toast after the bounded retry: either `BBR Online: native input hook active` or `BBR Online: input hook failed (diagnostic build)`. This gives a smoke-test user visible feedback without requiring logcat. The success message reflects the hook backend return value only; it is not proof that the hook ABI is safe, that remote packets reach the bridge, or that a second car is present. The Toast path itself also needs on-device verification.
